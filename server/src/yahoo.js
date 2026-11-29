@@ -85,7 +85,9 @@ function sanitiseVolume(bars) {
   }
 }
 
-function normalise(json, { intraday = false } = {}) {
+const intervalSeconds = (iv) => ({ '1m': 60, '2m': 120, '5m': 300, '15m': 900, '30m': 1800, '60m': 3600, '1h': 3600, '1d': 86400, '1wk': 604800 })[iv] ?? 0;
+
+function normalise(json, { intraday = false, interval = '' } = {}) {
   const result = json?.chart?.result?.[0];
   if (!result) {
     const err = new Error(json?.chart?.error?.description || 'Symbol not found');
@@ -98,7 +100,22 @@ function normalise(json, { intraday = false } = {}) {
   for (let i = 0; i < timestamp.length; i++) {
     const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i];
     if (o == null || h == null || l == null || c == null) continue; // Yahoo pads gaps with nulls
-    bars.push({ time: timestamp[i], open: o, high: h, low: l, close: c, volume: q.volume?.[i] ?? 0 });
+    // Yahoo stamps the still-forming bar with its last trade time (e.g. 12:00:17), not the
+    // bucket start. Snap to the bucket so the chart never draws a second, misplaced candle.
+    const iv = intervalSeconds(interval);
+    const time = iv && iv < 86400 ? Math.floor(timestamp[i] / iv) * iv : timestamp[i];
+    const bar = { time, open: o, high: h, low: l, close: c, volume: q.volume?.[i] ?? 0 };
+    // If snapping makes two bars share a time (the forming bar plus the previous last one),
+    // merge them: the chart requires strictly increasing times.
+    const prev = bars[bars.length - 1];
+    if (prev && prev.time === time) {
+      prev.high = Math.max(prev.high, bar.high);
+      prev.low = Math.min(prev.low, bar.low);
+      prev.close = bar.close;
+      prev.volume += bar.volume;
+    } else {
+      bars.push(bar);
+    }
   }
 
   if (intraday) sanitiseVolume(bars);
@@ -167,7 +184,7 @@ export async function getWarmup(symbol, rangeKey, firstTime) {
   if (!p || firstTime == null) return [];
   try {
     const data = await cached(`warmup:${symbol}:${rangeKey}`, 10 * 60_000, async () =>
-      normalise(await getJson(chartUrl(symbol, p)), { intraday: /m$/.test(p.interval) }),
+      normalise(await getJson(chartUrl(symbol, p)), { intraday: /m$/.test(p.interval), interval: p.interval }),
     );
     const keep = p.interval === '1m' ? WARMUP_BARS_1M : WARMUP_BARS;
     // 1m: regular-session bars only (pre/post volume would distort the time-of-day baseline).
@@ -183,7 +200,7 @@ export async function getChart(symbol, rangeKey = '1d', { ttlMs = 4000 } = {}) {
   const preset = RANGES[rangeKey] || RANGES['1d'];
   const url = chartUrl(symbol, preset);
   return cached(`chart:${symbol}:${rangeKey}`, ttlMs, async () => {
-    const data = normalise(await getJson(url), { intraday: /m$/.test(preset.interval) });
+    const data = normalise(await getJson(url), { intraday: /m$/.test(preset.interval), interval: preset.interval });
     // For multi-day ranges Yahoo's "previous close" is the close before the range starts,
     // so the quote header (price, day change, day range) always comes from the 1d feed.
     if (rangeKey !== '1d') {

@@ -11,6 +11,7 @@ import {
 import { fmtPrice, fmtVolume, fmtTime } from './format.js';
 import { emaLine, vwapLine, obvLine, volumeSpikes, OVERLAYS } from './overlays.js';
 import { TradeZones, VolumeProfile, SessionShade, buildProfile } from './primitives.js';
+import { LiveCandle, BAR_SECONDS } from './liveCandle.js';
 
 // Optional chart layers (toggled from the legend, remembered across visits).
 const LAYER_PREF_KEY = 'layers.v1';
@@ -81,13 +82,17 @@ function seriesColors() {
 // axis reads in the exchange's local time (e.g. 09:30 for a NYSE open).
 const toChartBars = (bars, offset) => bars.map((b) => ({ ...b, time: b.time + offset }));
 
-export default function StockChart({ bars, warmup = [], resetSeq, quote, chartType, range, dark, dimmed, plan, extended }) {
+export default function StockChart({ bars, warmup = [], resetSeq, quote, chartType, range, dark, dimmed, plan, extended, bus }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const priceRef = useRef(null);
   const volRef = useRef(null);
   const prevCloseLineRef = useRef(null);
   const seededRef = useRef({ seq: -1, len: 0, type: null });
+  const chartTypeRef = useRef(chartType);
+  chartTypeRef.current = chartType;
+  const dimmedRef = useRef(dimmed);
+  dimmedRef.current = dimmed;
   const [hover, setHover] = useState(null);
   const overlayRefs = useRef({}); // key -> line series
   const [show, setShow] = useState(loadPrefs);
@@ -290,14 +295,108 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
       // update() may only touch the latest bar or append, so start at the last drawn time.
       let i = shifted.length - 1;
       while (i > 0 && shifted[i - 1].time >= seeded.lastTime) i--;
+      // While live trades are flowing, the forming candle belongs to the live stream: Yahoo's
+      // copy of it has a drifting "open" and a close that lags by seconds, so writing it
+      // here would make the candle flicker between the two.
+      const lc = liveRef.current;
+      const streaming = lc?.bar && Date.now() - lc.lastTradeAt < 15_000 ? lc.bar.time + offset : null;
       for (; i < shifted.length; i++) {
         if (shifted[i].time < seeded.lastTime) continue;
+        if (shifted[i].time === streaming) continue;
         price.update(toPrice(shifted[i]));
         vol.update(toVol(shifted[i]));
       }
       seeded.lastTime = lastTime;
     }
   }, [bars, resetSeq, chartType, offset, dark, dimmed]);
+
+  // ---- Real-time candle -------------------------------------------------------------------
+  // Trades arrive on the tick bus (up to ~10 batches a second) and are drawn straight onto the
+  // forming candle with series.update(), bypassing React. The polled bars (every 5 s on 1D)
+  // stay authoritative for the open and volume, and re-sync the candle when they arrive.
+  const liveRef = useRef(null);
+  if (!liveRef.current) liveRef.current = new LiveCandle(BAR_SECONDS[range] ?? 60);
+  liveRef.current.interval = BAR_SECONDS[range] ?? 60;
+  const rangeRef = useRef({ range, quote, offset });
+  rangeRef.current = { range, quote, offset };
+  // Dev builds only: lets tests read the live candle and count chart updates.
+  if (import.meta.env.DEV) window.__live = { candle: liveRef.current, series: () => priceRef.current };
+
+  // Keep the live candle in step with the polled data. A new snapshot (new symbol / range)
+  // replaces it outright; a routine poll only merges, so the streamed close isn't dragged back.
+  const liveSeqRef = useRef(-1);
+  const drawLiveRef = useRef(null);
+  useEffect(() => {
+    if (!bars.length || dimmed) return;
+    const last = bars[bars.length - 1];
+    if (liveSeqRef.current !== resetSeq) {
+      liveSeqRef.current = resetSeq;
+      liveRef.current.reset(last);
+    } else {
+      liveRef.current.syncPoll(last);
+      // The poll just redrew the forming candle with its (slightly stale) close: put the
+      // streamed one straight back instead of waiting for the next trade.
+      drawLiveRef.current?.();
+    }
+  }, [bars, resetSeq, dimmed]);
+
+  useEffect(() => {
+    if (!bus) return undefined;
+    let raf = 0;
+    let dirty = false;
+    let isNew = false;
+    const draw = () => {
+      raf = 0;
+      if (!dirty) return;
+      dirty = false;
+      const price = priceRef.current;
+      const vol = volRef.current;
+      const b = liveRef.current.bar;
+      if (!price || !vol || !b || seededRef.current.seq < 0) return;
+      const { offset: off } = rangeRef.current;
+      const t = b.time + off;
+      try {
+        price.update(chartTypeRef.current === 'candle' ? { time: t, open: b.open, high: b.high, low: b.low, close: b.close } : { time: t, value: b.close });
+        const c = seriesColors();
+        vol.update({ time: t, value: b.volume, color: b.close >= b.open ? c.volUp : c.volDown });
+        seededRef.current.lastTime = Math.max(seededRef.current.lastTime ?? 0, t);
+      } catch {
+        /* the series was replaced mid-frame; the next poll re-seeds it */
+      }
+      if (isNew) {
+        isNew = false;
+        // Keep the newest candle in view when the user is looking at the live edge.
+        const ts = chartRef.current?.timeScale();
+        if (ts && ts.scrollPosition() > -2) ts.scrollToRealTime();
+      }
+    };
+    const onTick = (msg) => {
+      if (!msg || dimmedRef.current) return;
+      const { range: r, quote: q } = rangeRef.current;
+      const outcome = liveRef.current.apply(msg, {
+        interval: BAR_SECONDS[r] ?? 60,
+        session: q?.session ?? null,
+        anyTime: r === '1d',
+      });
+      if (outcome === 'none') return;
+      dirty = true;
+      if (outcome === 'new') isNew = true;
+      // One redraw per animation frame, however many batches arrived.
+      if (!raf) raf = requestAnimationFrame(draw);
+    };
+    // Redraw the live candle now (only if trades have been flowing recently).
+    drawLiveRef.current = () => {
+      if (Date.now() - liveRef.current.lastTradeAt > 15_000) return;
+      dirty = true;
+      draw();
+    };
+    const off = bus.subscribe(onTick);
+    return () => {
+      off();
+      drawLiveRef.current = null;
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [bus]);
 
   // Re-colour volume when the spike set changes (e.g. warmup arrives after the snapshot).
   useEffect(() => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createTickBus } from './liveCandle.js';
 
 const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
 const feedKey = (symbol, range) => `${symbol.toUpperCase()}:${range}`;
@@ -29,6 +30,9 @@ function mergeBars(prev, incoming) {
  * - `resetSeq` increments on every snapshot so the chart re-seeds with setData().
  */
 export function useLiveFeed(symbol, range) {
+  // Real-time trades bypass React state (they arrive up to ~10x/s); the chart and the price
+  // header subscribe to this bus directly. One bus per page.
+  const [bus] = useState(createTickBus);
   const [state, setState] = useState({
     quote: null,
     bars: [],
@@ -63,6 +67,11 @@ export function useLiveFeed(symbol, range) {
 
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
+        if (msg.type === 'px') {
+          // Live trades for the symbol on screen; drop stragglers from the previous one.
+          if (msg.symbol === subRef.current.symbol.toUpperCase()) bus.emit(msg);
+          return;
+        }
         if (msg.key && msg.key !== wantKeyRef.current) return; // late message from a previous feed
         if (msg.type === 'snapshot') {
           setState((s) => ({
@@ -102,6 +111,7 @@ export function useLiveFeed(symbol, range) {
 
   // (Re)subscribe whenever symbol or range changes.
   useEffect(() => {
+    if (bus.symbol !== symbol.toUpperCase()) bus.reset(symbol.toUpperCase());
     setState((s) => ({ ...s, error: null }));
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN && symbol) {
@@ -109,5 +119,5 @@ export function useLiveFeed(symbol, range) {
     }
   }, [symbol, range]);
 
-  return { ...state, loading: state.loadedKey !== feedKey(symbol, range) };
+  return { ...state, bus, loading: state.loadedKey !== feedKey(symbol, range) };
 }

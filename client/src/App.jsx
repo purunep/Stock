@@ -8,6 +8,7 @@ import AlignmentBar from './AlignmentBar.jsx';
 import NewsPanel, { CatalystLine, useNews } from './NewsPanel.jsx';
 import LiveNews from './LiveNews.jsx';
 import PriceStrip from './PriceStrip.jsx';
+import { LivePrice, StreamBadge } from './LivePrice.jsx';
 import WatchlistPanel from './WatchlistPanel.jsx';
 import { useWatchlist } from './useWatchlist.js';
 import { useAnalysis } from './useAnalysis.js';
@@ -42,7 +43,7 @@ export default function App() {
     document.documentElement.dataset.theme = d ? 'dark' : 'light';
     return d;
   });
-  const { quote, bars, warmup, resetSeq, status, error, loading } = useLiveFeed(symbol, range);
+  const { quote, bars, warmup, resetSeq, status, error, loading, bus } = useLiveFeed(symbol, range);
   // User's own watchlist (left panel), saved in the browser. First run starts from the quick picks.
   const watchlist = useWatchlist(WATCHLIST.slice(0, 8));
   const analysis = useAnalysis(symbol);
@@ -77,7 +78,7 @@ export default function App() {
         </button>
       </header>
 
-      <PriceStrip symbol={symbol} quote={quote} loading={loading} />
+      <PriceStrip symbol={symbol} quote={quote} loading={loading} bus={bus} />
 
       <nav className="watchlist" aria-label="Quick picks">
         {WATCHLIST.map((s) => (
@@ -114,11 +115,22 @@ export default function App() {
 
           {quote && !loading && (
             <div className="quote-price">
-              <span className="price">{fmtPrice(quote.price)}</span>
-              <span className={`delta delta-${dir}`}>
-                <span aria-hidden="true">{dir === 'up' ? '▲' : dir === 'down' ? '▼' : '■'}</span>
-                {fmtChange(quote.change)} ({fmtPct(quote.changePct)})
-              </span>
+              {/* While the market is open the price follows every trade; otherwise it's the close. */}
+              <LivePrice
+                bus={bus}
+                base={quote.price}
+                prevClose={quote.prevClose}
+                className="price"
+                showChange={quote.marketState === 'REGULAR'}
+                sign="delta"
+              />
+              {quote.marketState !== 'REGULAR' && (
+                <span className={`delta delta-${dir}`}>
+                  <span aria-hidden="true">{dir === 'up' ? '▲' : dir === 'down' ? '▼' : '■'}</span>
+                  {fmtChange(quote.change)} ({fmtPct(quote.changePct)})
+                </span>
+              )}
+              <StreamBadge bus={bus} marketState={quote.marketState} />
               {quote.extPrice != null ? (
                 <span className="ext" title={`Extended-hours trading: ${quote.marketState === 'POST' ? '4:00–8:00 PM' : '4:00–9:30 AM'} ET`}>
                   <span className="ext-tag">{STATE_LABEL[quote.marketState]}</span>
@@ -188,6 +200,7 @@ export default function App() {
           range={range}
           dark={dark}
           dimmed={loading}
+          bus={bus}
           plan={analysis.data?.symbol === symbol ? analysis.data.plan : null}
           extended={analysis.data?.symbol === symbol ? analysis.data.live?.intraday?.extended : null}
         />

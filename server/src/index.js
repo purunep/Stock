@@ -15,6 +15,7 @@ try {
 
 import { getChart, getWarmup, search, getTopMovers, getQuotes, diagnose, isValidSymbol, RANGES } from './yahoo.js';
 import { analyse } from './analysis.js';
+import { TickHub } from './ticks.js';
 import { getNews, getCatalyst, getNewsFeed, newsEnabled, CORE_SYMBOLS } from './news.js';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -28,6 +29,7 @@ const MAX_WS_CLIENTS = 200; // protects the free instance's memory and Yahoo's g
 const CLIENT_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
 const SERVE_CLIENT = fs.existsSync(path.join(CLIENT_DIST, 'index.html'));
 
+let tickHub; // created with the WebSocket server below
 const app = express();
 app.set('trust proxy', 1); // behind the host's load balancer: use the real client IP
 // In production the UI is served from this same origin, so CORS is only needed for local dev.
@@ -45,6 +47,7 @@ app.get('/api/diagnostics', async (_req, res) => {
     node: process.version,
     env: process.env.NODE_ENV || 'development',
     news: newsEnabled() ? 'enabled (FINNHUB_API_KEY set)' : 'disabled (FINNHUB_API_KEY not set)',
+    realtime: tickHub?.status(),
     checks: diagCache.value,
   });
 });
@@ -52,7 +55,7 @@ app.get('/api/diagnostics', async (_req, res) => {
 // Tiny per-IP rate limit for /api (no extra dependency). Cached upstream data makes most
 // calls cheap, but search/analysis for unseen symbols hit Yahoo, so cap abusive clients.
 const hits = new Map(); // ip -> { n, reset }
-const LIMIT = 120; // requests per window
+const LIMIT = 300; // requests per window (one open page makes ~50/min; most are cached reads)
 const WINDOW_MS = 60_000;
 app.use('/api', (req, res, next) => {
   const now = Date.now();
@@ -200,6 +203,10 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 const feeds = new Map(); // key -> { symbol, range, clients:Set, timer, last }
 
+// Real-time trades (Finnhub + Yahoo streams) relayed to whoever is watching a symbol:
+//   Server -> {type:'px', symbol, o, p, hi, lo, v, n, t, src}  (<= 10 per second per symbol)
+tickHub = new TickHub({ finnhubKey: process.env.FINNHUB_API_KEY || '' });
+
 const send = (ws, msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
 
 async function poll(feed) {
@@ -215,6 +222,7 @@ async function poll(feed) {
 }
 
 function leave(ws) {
+  tickHub.unwatch(ws);
   const key = ws.feedKey;
   if (!key) return;
   ws.feedKey = null;
@@ -231,6 +239,8 @@ async function join(ws, symbol, range) {
   leave(ws);
   const key = `${symbol}:${range}`;
   ws.feedKey = key;
+  // Live trades start flowing immediately, in parallel with the chart snapshot below.
+  tickHub.watch(ws, symbol);
   let feed = feeds.get(key);
   if (!feed) {
     feed = { symbol, range, clients: new Set(), last: null };
@@ -295,6 +305,7 @@ server.listen(PORT, () => {
 // Let the host stop us cleanly on deploys/restarts.
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
+    tickHub?.close();
     wss.clients.forEach((c) => c.close(1001, 'Server restarting'));
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();

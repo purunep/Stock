@@ -86,6 +86,26 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .topbar { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
 
+/* Live price: flash on an up/down tick, and the stream-status badge */
+@keyframes flash-up { from { background: color-mix(in srgb, var(--d-buy, #0ca30c) 38%, transparent); } to { background: transparent; } }
+@keyframes flash-down { from { background: color-mix(in srgb, var(--down, #d03b3b) 38%, transparent); } to { background: transparent; } }
+.flash-up { animation: flash-up 0.7s ease-out; border-radius: 4px; }
+.flash-down { animation: flash-down 0.7s ease-out; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { .flash-up, .flash-down { animation: none; } }
+.price, .ps-price { font-variant-numeric: tabular-nums; padding: 0 2px; margin: 0 -2px; }
+.streambadge {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 8px;
+  border-radius: 999px; border: 1px solid var(--axis); color: var(--text-primary); background: var(--wash);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.streambadge.is-quiet { color: var(--text-muted); font-weight: 500; }
+.sb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); }
+.streambadge.is-quiet .sb-dot { background: var(--text-muted); }
+.sb-dot.beat { animation: beat 0.5s ease-out; }
+@keyframes beat { 0% { box-shadow: 0 0 0 0 rgba(12, 163, 12, 0.7); } 100% { box-shadow: 0 0 0 7px rgba(12, 163, 12, 0); } }
+@media (prefers-reduced-motion: reduce) { .sb-dot.beat { animation: none; } }
+.sb-src { font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
 /* Key prices between the search bar and the watchlist */
 .pricestrip {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 32px; margin-bottom: 14px; padding: 10px 16px;

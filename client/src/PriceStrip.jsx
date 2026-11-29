@@ -1,10 +1,11 @@
 import { fmtPrice, fmtPct } from './format.js';
+import { LivePrice } from './LivePrice.jsx';
 
 /**
  * Key prices for the selected stock, between the search bar and the watchlist:
  * symbol + live price, previous close, and today's range with a marker for where the price is.
  */
-export default function PriceStrip({ symbol, quote, loading }) {
+export default function PriceStrip({ symbol, quote, loading, bus }) {
   const ready = Boolean(quote) && !loading;
   const price = ready ? quote.price : null;
   const lo = ready ? quote.dayLow : null;
@@ -20,10 +21,12 @@ export default function PriceStrip({ symbol, quote, loading }) {
         <span className="ps-sym">{symbol}</span>
         {ready && (
           <>
-            <span className="ps-price">{fmtPrice(price)}</span>
-            <span className={`ps-chg delta-${dir}`}>
-              <span aria-hidden="true">{dir === 'up' ? '▲' : dir === 'down' ? '▼' : '■'}</span> {fmtPct(quote.changePct)}
-            </span>
+            <LivePrice bus={bus} base={price} prevClose={quote.prevClose} className="ps-price" showChange={quote.marketState === 'REGULAR'} sign="ps-chg" />
+            {quote.marketState !== 'REGULAR' && (
+              <span className={`ps-chg delta-${dir}`}>
+                <span aria-hidden="true">{dir === 'up' ? '▲' : dir === 'down' ? '▼' : '■'}</span> {fmtPct(quote.changePct)}
+              </span>
+            )}
           </>
         )}
       </div>

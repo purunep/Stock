@@ -2,7 +2,8 @@
 
 React + Node app for live price charts of any stock, ETF, index or crypto, with a buy/sell signal for each one.
 
-- **Live chart.** Prices stream over a WebSocket: every 5 s on the 1D view, every 15 s on 5D, every 60 s on the longer ranges.
+- **Real-time chart.** The forming candle moves with every trade, the way a trading terminal's does: the price in the header and the key-prices strip ticks and flashes green or red, the candle's close, high, low and volume update live, and a new candle opens the moment a new minute begins. A badge next to the price shows how fresh it is ("Live", or "Last trade 12s ago"). Details under "Real-time trades" below.
+- **Live chart.** Prices are also polled to keep history exact: every 5 s on the 1D view, every 15 s on 5D, every 60 s on the longer ranges.
 - **Ranges and views.** Opens on 1D with 1-minute candlesticks, including pre/post-market. Other ranges: 5D, 1M, 6M, 1Y, 5Y. Candlestick or line chart, with volume and an OHLC readout under the crosshair.
 - **Chart overlays.** VWAP (solid blue), EMA 90 (dashed yellow) and EMA 150 (dotted pink) on the chart, each labelled on the price axis. A legend above the chart shows each value, whether price is above or below it, and a one-line trend read. Click a legend item to hide or show its line; the choice is remembered.
 - **Trade levels on the chart.** The signal's entry, target and stop are drawn as labelled lines, with the reward zone shaded green and the risk zone shaded red.
@@ -139,6 +140,30 @@ The trend read above the chart uses the usual interpretation:
 | **Mixed** | Price between the lines |
 
 The colours were checked for colour-blind separation and against the green/red candles. Each line also has its own dash style and axis label, so they can be told apart without colour.
+
+### Real-time trades
+
+How trading platforms keep a chart live: history is loaded once, then a stream of individual trades is merged into the **last candle**: a trade inside the current time bucket changes that candle's close, high and low (never its open), and the first trade of a new bucket starts a new candle. The app does the same.
+
+**Sources** (`server/src/ticks.js`). One hub feeds the browsers that are watching a symbol, over the app's existing WebSocket:
+- **Finnhub trades** (needs `FINNHUB_API_KEY`): every trade, with price, size and millisecond time. US stocks and major crypto pairs (BTC-USD, ETH-USD…). About 40 symbols at once.
+- **Yahoo's public price stream** (no key): a price update every few seconds per symbol, for everything including TSX and other non-US tickers, and extended hours. Used for symbols Finnhub doesn't cover, and as the fallback if Finnhub is off or quiet.
+
+When Finnhub is delivering a symbol, Yahoo's slower updates for it are dropped, so the two never fight. **Every trade is real**, but note that **free US stock data is not guaranteed to be the full consolidated tape**: it can differ slightly from a broker's feed, and TradeZero or Robinhood users pay for the exchange data licences (Nasdaq TotalView, NYSE and others) that this app doesn't have.
+
+**Batching.** A burst of trades is collapsed into at most **10 messages a second** per symbol. Each message carries the batch's first, last, highest and lowest price and total volume, so a spike inside a burst still reaches the candle.
+
+**On the page** (`client/src/liveCandle.js`, `LivePrice.jsx`, `StockChart.jsx`):
+- Trades go straight onto the chart with `series.update()`, at most once per animation frame, and never through React state, so the page isn't re-rendered 10 times a second.
+- The 5-second poll stays the source of truth for volume and history. It never changes a candle's open (Yahoo's open for an unfinished bar drifts) and doesn't overwrite the streamed close while trades are flowing.
+- Bar times are snapped to their bucket (12:00:00, not 12:00:17), on the server and the page, so no stray extra candle appears.
+- Late trades for an older candle are ignored, since the chart can't redraw old candles. The next poll corrects them.
+- Longer ranges update the forming daily or weekly candle with regular-session trades only. The 1D chart also shows pre-market and after-hours trades.
+- **Reconnects:** if the connection drops, the page reconnects with a growing delay and re-subscribes, and the next snapshot restores the exact candle.
+
+**Check it:** `/api/diagnostics` has a `realtime` section with each upstream's connection state, message count and seconds since its last message.
+
+**Limits.** The US stock market is closed on weekends and outside 4:00 AM to 8:00 PM ET, so real-time stock ticks only flow then (crypto is 24/7). With no Finnhub key, stocks tick every few seconds instead of on every trade. Render's free plan sleeps after 15 minutes without visitors; open streams count as activity.
 
 ### My watchlist
 
