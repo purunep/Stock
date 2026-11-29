@@ -9,6 +9,7 @@ React + Node app for live price charts of any stock, ETF, index or crypto, with 
 - **Volume tools.** Volume bars at 2× or more the normal volume for that time of day are shown in full colour. A volume profile on the right edge shows how much traded at each price, with the busiest price (POC) marked. An OBV (on-balance volume) panel sits under the chart, with a read of whether it confirms or diverges from price.
 - **Trend alignment.** A strip above the chart shows the trend on the 1-minute, 5-minute, daily and weekly timeframes, the S&P 500's direction, how the stock is doing against the market today, and which probability checks passed.
 - **News and catalysts.** Company news for the last 7 days from Finnhub, under the chart. Each headline is tagged by type (earnings, share offering, FDA, M&A, analyst rating, legal…) and tone. A one-line "why it's moving" summary sits under the price, each top gainer shows its catalyst or "No news", and the probability rating checks the news. Needs a free Finnhub API key (see below).
+- **My watchlist (left column).** Add any stock, ETF or crypto with the search field (type a ticker or a company name), click a row to load it, or use the ☆ star next to the symbol to add or remove the stock you're viewing. Each row shows the live price and day change, refreshed every 10 seconds, plus the extended-hours change outside regular hours. **Edit** reorders or removes symbols. The list is saved in this browser and syncs across open tabs.
 - **Search.** Look up symbols by ticker or company name, for example `AAPL`, `tesla` or `BTC-USD`.
 - **Buy / Sell signal.** Seven daily technical indicators, five intraday indicators at the live price, and the Wall Street analyst consensus, combined into one live score from −100 to +100.
 - **Probability.** A back-test over two years of the stock's own history shows how often similar setups actually worked, rated High, Moderate or Low.
@@ -86,6 +87,7 @@ Then open http://localhost:8080.
 | `GET /api/chart/:symbol?range=1d` | Quote + OHLCV bars. Ranges: `1d 5d 1mo 6mo 1y 5y` |
 | `GET /api/analysis/:symbol` | Buy/sell recommendation with per-signal breakdown, intraday signals and probability |
 | `GET /api/movers` | Top 3 US gainers on high relative volume |
+| `GET /api/quotes?symbols=AAPL,PLTR` | Compact live quotes (price, day change, extended-hours price) for up to 50 symbols |
 | `GET /api/news/:symbol` | Last 7 days of company news, tagged, with a 24-hour catalyst summary |
 | `GET /api/news-feed?symbols=AAPL,TSLA` | Newest symbol-tagged headlines across those symbols, the top gainers and big caps |
 | `GET /api/diagnostics` | Which upstream data sources this server can reach, and whether news is enabled |
@@ -137,6 +139,14 @@ The trend read above the chart uses the usual interpretation:
 | **Mixed** | Price between the lines |
 
 The colours were checked for colour-blind separation and against the green/red candles. Each line also has its own dash style and axis label, so they can be told apart without colour.
+
+### My watchlist
+
+`client/src/useWatchlist.js` keeps the list in the browser's **localStorage** (key `watchlist.v1`), up to 50 symbols. localStorage suits a short list of ticker strings: it's synchronous, so the list is there on first paint, and it's far below the ~5 MB limit. IndexedDB is built for large or structured data and async queries, which this doesn't need. The list stays on this device and browser: it isn't sent to the server and won't follow you to another computer. Syncing it across devices would need user accounts and a database on the server. Other open tabs pick up changes through the browser's `storage` event. On first visit the list starts from the first 8 quick-pick symbols.
+
+Prices come from `GET /api/quotes?symbols=…`, which batches up to 50 symbols into Yahoo spark calls of 20. No Yahoo session is needed, so it works on Render, and results are cached for 5 seconds.
+
+Layout: three columns on wide screens (watchlist | chart | gainers and news). Below 1300 px the right column moves under the chart. Below 900 px everything stacks: watchlist, then gainers and news, then the chart.
 
 ### News and catalysts
 

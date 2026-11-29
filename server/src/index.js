@@ -13,7 +13,7 @@ try {
   /* no .env file */
 }
 
-import { getChart, getWarmup, search, getTopMovers, diagnose, isValidSymbol, RANGES } from './yahoo.js';
+import { getChart, getWarmup, search, getTopMovers, getQuotes, diagnose, isValidSymbol, RANGES } from './yahoo.js';
 import { analyse } from './analysis.js';
 import { getNews, getCatalyst, getNewsFeed, newsEnabled, CORE_SYMBOLS } from './news.js';
 
@@ -68,6 +68,19 @@ setInterval(() => {
   const now = Date.now();
   for (const [ip, h] of hits) if (now > h.reset) hits.delete(ip);
 }, WINDOW_MS).unref();
+
+// Batch quotes for the user's watchlist: ?symbols=AAPL,TSLA (max 50).
+app.get('/api/quotes', async (req, res) => {
+  const symbols = String(req.query.symbols || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  try {
+    res.json(await getQuotes(symbols));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
 
 app.get('/api/search', async (req, res) => {
   const q = String(req.query.q || '').trim();

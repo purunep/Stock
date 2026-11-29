@@ -8,6 +8,8 @@ import AlignmentBar from './AlignmentBar.jsx';
 import NewsPanel, { CatalystLine, useNews } from './NewsPanel.jsx';
 import LiveNews from './LiveNews.jsx';
 import PriceStrip from './PriceStrip.jsx';
+import WatchlistPanel from './WatchlistPanel.jsx';
+import { useWatchlist } from './useWatchlist.js';
 import { useAnalysis } from './useAnalysis.js';
 import { useLiveFeed } from './useLiveFeed.js';
 import { fmtPrice, fmtChange, fmtPct, fmtVolume, fmtTime } from './format.js';
@@ -41,6 +43,8 @@ export default function App() {
     return d;
   });
   const { quote, bars, warmup, resetSeq, status, error, loading } = useLiveFeed(symbol, range);
+  // User's own watchlist (left panel), saved in the browser. First run starts from the quick picks.
+  const watchlist = useWatchlist(WATCHLIST.slice(0, 8));
   const analysis = useAnalysis(symbol);
   const news = useNews(symbol);
   const recoRef = useRef(null);
@@ -84,11 +88,25 @@ export default function App() {
       </nav>
 
       <div className="layout">
+      <div className="layout-left">
+        <WatchlistPanel watchlist={watchlist} current={symbol} onSelect={setSymbol} />
+      </div>
       <div className="layout-main">
       <main className="card">
         <section className="quote">
           <div className="quote-id">
-            <h1>{symbol}</h1>
+            <h1>
+              {symbol}
+              <button
+                className={`star${watchlist.has(symbol) ? ' is-on' : ''}`}
+                onClick={() => (watchlist.has(symbol) ? watchlist.remove(symbol) : watchlist.add(symbol))}
+                aria-pressed={watchlist.has(symbol)}
+                aria-label={watchlist.has(symbol) ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`}
+                title={watchlist.has(symbol) ? 'In your watchlist (click to remove)' : 'Add to your watchlist'}
+              >
+                {watchlist.has(symbol) ? '★' : '☆'}
+              </button>
+            </h1>
             <div className="quote-name">
               {quote && !loading ? `${quote.name} · ${quote.exchange} · ${quote.currency}` : ' '}
             </div>
@@ -190,7 +208,11 @@ export default function App() {
 
       <div className="layout-side">
         <TopMovers current={symbol} onSelect={setSymbol} />
-        <LiveNews symbols={[symbol, ...WATCHLIST.filter((s) => s !== symbol)]} current={symbol} onSelect={setSymbol} />
+        <LiveNews
+          symbols={[symbol, ...watchlist.list, ...WATCHLIST].filter((s, i, a) => a.indexOf(s) === i).slice(0, 15)}
+          current={symbol}
+          onSelect={setSymbol}
+        />
       </div>
       </div>
 

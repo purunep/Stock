@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 
-/** Symbol search combobox backed by /api/search. Enter on raw text loads it as a ticker. */
-export default function SearchBox({ onSelect }) {
+/**
+ * Symbol search combobox backed by /api/search. Enter on raw text uses it as a ticker.
+ * Reused by the watchlist's "add" field (compact, its own placeholder and id).
+ */
+export default function SearchBox({
+  onSelect,
+  placeholder = 'Search symbol or company (e.g. AAPL, Tesla, BTC-USD)',
+  compact = false,
+  id = 'search-results',
+  label,
+}) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
@@ -62,21 +71,22 @@ export default function SearchBox({ onSelect }) {
   };
 
   return (
-    <div className="search" ref={boxRef}>
+    <div className={`search${compact ? ' search-compact' : ''}`} ref={boxRef}>
       <input
         type="search"
-        placeholder="Search symbol or company (e.g. AAPL, Tesla, BTC-USD)"
+        placeholder={placeholder}
+        aria-label={label || placeholder}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onFocus={() => results.length && setOpen(true)}
         onKeyDown={onKeyDown}
         role="combobox"
         aria-expanded={open}
-        aria-controls="search-results"
+        aria-controls={id}
         aria-autocomplete="list"
       />
       {open && results.length > 0 && (
-        <ul className="search-results" id="search-results" role="listbox">
+        <ul className="search-results" id={id} role="listbox">
           {results.map((r, i) => (
             <li
               key={r.symbol}

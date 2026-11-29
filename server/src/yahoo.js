@@ -900,6 +900,37 @@ async function nasdaqSearch(query) {
     }));
 }
 
+/**
+ * Compact quotes for a list of symbols (the user's watchlist), incl. the extended-hours price.
+ * Uses Yahoo's batch spark endpoint (20 symbols per call, no session needed), cached 5 s.
+ */
+export async function getQuotes(symbols) {
+  const list = [...new Set(symbols.map((s) => String(s).toUpperCase()))].filter(isValidSymbol).slice(0, 50);
+  if (!list.length) return [];
+  return cached(`quotes:${list.join(',')}`, 5_000, async () => {
+    const prices = await extendedLastPrices(list);
+    const now = Math.floor(Date.now() / 1000);
+    return list.map((symbol) => {
+      const p = prices.get(symbol);
+      if (!p) return { symbol, ok: false };
+      // Last regular-session price vs previous close = today's change; a later trade = ext hours.
+      const ext = p.lastTime > (p.refTime ?? 0) + 60 && now - p.lastTime < 6 * 3600 ? p.last : null;
+      const prev = p.prevClose;
+      return {
+        symbol,
+        ok: true,
+        name: p.name,
+        price: p.ref,
+        prevClose: prev,
+        changePct: prev ? ((p.ref - prev) / prev) * 100 : null,
+        extPrice: ext,
+        extChangePct: ext != null && p.ref ? ((ext - p.ref) / p.ref) * 100 : null,
+        type: p.type,
+      };
+    });
+  });
+}
+
 export async function search(query) {
   const key = `search:${query.toLowerCase()}`;
   const hit = cache.get(key);
