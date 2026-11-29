@@ -106,6 +106,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .sb-dot.beat { animation: none; } }
 .sb-src { font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 
+/* Market tabs (Stocks | Crypto) in the top bar */
+.tabs { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--wash); flex: none; }
+.tab {
+  border: 0; background: transparent; padding: 6px 16px; border-radius: 8px; font-size: 14px; font-weight: 600;
+  color: var(--text-secondary);
+}
+.tab:hover { color: var(--text-primary); }
+.tab.is-on { background: var(--text-primary); color: var(--surface-1); }
+.tab:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+@media (max-width: 720px) { .topbar { flex-wrap: wrap; } .tabs { order: -1; } }
+
 /* Key prices between the search bar and the watchlist */
 .pricestrip {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 32px; margin-bottom: 14px; padding: 10px 16px;

@@ -110,6 +110,19 @@ Then open http://localhost:8080.
 | Analysts | Consensus | 2.5 | Yahoo's mean rating (1 strong buy … 5 strong sell) |
 | Analysts | Price target | 2 | Upside or downside to the mean 12-month target |
 
+### Crypto tab
+
+The **Crypto** tab (next to **Stocks** in the top bar) shows the same chart, live price, signal, watchlist, gainers and news for coins. Each tab remembers its own last symbol and its own watchlist. A symbol in the URL picks its tab (`?symbol=BTC-USD` opens Crypto).
+
+**What differs from stocks**
+- **Symbols** are Yahoo pairs: `BTC-USD`, `SOL-USD`, `PEPE24478-USD`. Typing `sol` on the crypto tab means `SOL-USD`. Search returns coins only, so futures and stock tickers don't clutter it.
+- **Gainers** are 24-hour gains among the top 250 coins by market cap, on at least `$1M` traded and `1.5×` their 3-month volume. Stablecoins, wrapped and staked copies (WBTC, stETH…) and coins under `$10M` cap are left out. Yahoo measures crypto's day from **00:00 UTC**, so "24h" means since then.
+- **Signal**: Bitcoin is the benchmark instead of the S&P 500, the opening-range breakout is skipped (a coin has no daily open), and there are no analyst ratings. Prices show as many decimals as a coin needs, so SHIB reads `0.000003520`, not `0.00`.
+- **News** comes from the coin publishers' own feeds (CoinDesk, Cointelegraph, Decrypt), Yahoo and Finnhub's crypto category. None of them names the coin in a structured way, so a story is matched to a coin by its name or capitalised ticker: "Bitcoin", "BTC", or "$BTC". Short tickers that are also ordinary words only count in capitals, so "sol in the soil" isn't tagged as Solana. Coin catalysts are things like hacks, ETF decisions, exchange listings, token unlocks, network upgrades and regulation. A hack or unlock counts against a Buy the same way a share offering does for a stock.
+- **Live trades** come from Finnhub's exchange feed (Coinbase and Binance pairs) when the key is set, and from Yahoo otherwise. Finnhub's coverage of small coins is patchy, and rate limits drop connections, so a coin may update every few seconds instead of on every trade.
+
+**What doesn't change:** the probability rating, the trade levels, the volume tools, the chart overlays, the watchlist and the live news box all run the same way for coins.
+
 ### Pre-market and after-hours
 
 US stocks trade in three sessions: **pre-market 4:00–9:30 AM**, **regular 9:30 AM–4:00 PM** and **after hours 4:00–8:00 PM** (Eastern Time). The app runs in all three:

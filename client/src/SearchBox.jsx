@@ -10,6 +10,7 @@ export default function SearchBox({
   compact = false,
   id = 'search-results',
   label,
+  market = 'stocks',
 }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
@@ -26,7 +27,7 @@ export default function SearchBox({
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
+        const res = await fetch(`/api/search?q=${encodeURIComponent(term)}${market === 'crypto' ? '&market=crypto' : ''}`, { signal: ctrl.signal });
         const data = await res.json();
         setResults(Array.isArray(data) ? data : []);
         setActive(0);
@@ -39,7 +40,7 @@ export default function SearchBox({
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q]);
+  }, [q, market]);
 
   useEffect(() => {
     const close = (e) => !boxRef.current?.contains(e.target) && setOpen(false);
@@ -49,7 +50,10 @@ export default function SearchBox({
 
   const choose = (symbol) => {
     if (!symbol) return;
-    onSelect(symbol.toUpperCase());
+    let s = symbol.trim().toUpperCase();
+    // On the crypto tab a bare ticker means the USD pair ("sol" -> SOL-USD).
+    if (market === 'crypto' && !/-USD$/.test(s) && /^[A-Z0-9]{1,15}$/.test(s)) s = `${s}-USD`;
+    onSelect(s);
     setQ('');
     setResults([]);
     setOpen(false);

@@ -38,7 +38,7 @@ function useQuotes(symbols) {
  * Left-hand watchlist: add symbols (with company-name search), click one to load it,
  * reorder or remove. Saved in the browser (see useWatchlist).
  */
-export default function WatchlistPanel({ watchlist, current, onSelect }) {
+export default function WatchlistPanel({ watchlist, current, onSelect, market = 'stocks' }) {
   const { list, add, remove, move, max } = watchlist;
   const quotes = useQuotes(list);
   const [editing, setEditing] = useState(false);
@@ -66,7 +66,7 @@ export default function WatchlistPanel({ watchlist, current, onSelect }) {
   return (
     <aside className="card wl" aria-label="My watchlist">
       <div className="wl-head">
-        <h2>My watchlist</h2>
+        <h2>{market === 'crypto' ? 'My coins' : 'My watchlist'}</h2>
         {list.length > 0 && (
           <button className="wl-edit" onClick={() => setEditing((e) => !e)} aria-pressed={editing}>
             {editing ? 'Done' : 'Edit'}
@@ -74,7 +74,14 @@ export default function WatchlistPanel({ watchlist, current, onSelect }) {
         )}
       </div>
 
-      <SearchBox onSelect={onAdd} compact id="wl-search-results" placeholder="Add symbol (e.g. PLTR, Apple)" label="Add a symbol to your watchlist" />
+      <SearchBox
+        onSelect={onAdd}
+        compact
+        market={market}
+        id="wl-search-results"
+        placeholder={market === 'crypto' ? 'Add coin (e.g. SOL, Pepe)' : 'Add symbol (e.g. PLTR, Apple)'}
+        label="Add a symbol to your watchlist"
+      />
       {notice && (
         <p className="wl-notice" role="status">
           {notice}
@@ -82,7 +89,7 @@ export default function WatchlistPanel({ watchlist, current, onSelect }) {
       )}
 
       {list.length === 0 ? (
-        <p className="wl-empty">Your watchlist is empty. Search above to add a stock, ETF or crypto.</p>
+        <p className="wl-empty">Your list is empty. Search above to add {market === 'crypto' ? 'a coin' : 'a stock or ETF'}.</p>
       ) : (
         <ul className="wl-list">
           {list.map((s, i) => {
@@ -93,7 +100,7 @@ export default function WatchlistPanel({ watchlist, current, onSelect }) {
               <li key={s} className={s === current ? 'is-on' : ''}>
                 <button className="wl-row" onClick={() => onSelect(s)} title={q?.name ? `${s} · ${q.name}` : `Open ${s}`} aria-current={s === current ? 'true' : undefined}>
                   <span className="wl-id">
-                    <span className="wl-sym">{s}</span>
+                    <span className="wl-sym">{market === 'crypto' ? s.replace(/-USD$/, '') : s}</span>
                     <span className="wl-name">{q?.ok === false ? 'No data' : q?.name || ' '}</span>
                   </span>
                   <span className="wl-px">

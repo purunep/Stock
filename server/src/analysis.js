@@ -222,7 +222,9 @@ function analystSignals(a, price) {
  */
 function tradePlan(score, price, a, levels, analyst) {
   if (a == null || !price) return null;
-  const round = (v) => Math.round(v * 100) / 100;
+  // Round to 2 decimals for stocks, but keep enough digits for coins priced in fractions of a cent.
+  const digits = price < 1 ? Math.min(10, Math.max(4, 2 - Math.floor(Math.log10(price)))) : 2;
+  const round = (v) => Math.round(v * 10 ** digits) / 10 ** digits;
   let bias, entry, stop, target, note;
 
   // Levels closer than 1.5 ATR aren't worth targeting; fall back to a 3 ATR move.
@@ -345,8 +347,9 @@ function probabilityOf(hist, liveScore, dailyScore, intraday, earningsSoon, alig
     else if (tfConflict) reasons.push(`${tfAgainst} of ${align.total} timeframes trend the other way.`);
     else reasons.push(`Only ${tfWith} of ${align.total} timeframes trend ${want2}, so the bigger picture is mixed.`);
   }
-  if (marketAgainst) reasons.push(`The S&P 500 is trending ${mkt}, against this call.`);
-  else if (dir !== 0 && mkt === want2) reasons.push(`The S&P 500 is also trending ${mkt}.`);
+  const mname = align?.market?.name || 'The S&P 500';
+  if (marketAgainst) reasons.push(`${mname === 'Bitcoin' ? 'Bitcoin' : 'The S&P 500'} is trending ${mkt}, against this call.`);
+  else if (dir !== 0 && mkt === want2) reasons.push(`${mname === 'Bitcoin' ? 'Bitcoin' : 'The S&P 500'} is also trending ${mkt}.`);
   if (earningsSoon) reasons.push('Earnings are due within a week and can override technicals.');
   if (hist.cases < 25) reasons.push('Few comparable days, so the estimate is rough.');
 
@@ -488,7 +491,7 @@ export async function analyse(symbol) {
     priceAsOf: daily.quote.marketTime,
     analyst,
     basis: `${Math.min(bars.length, 260)} daily bars${intraday.available ? ' + today’s 1-min bars' : ''} + ${
-      analyst?.recommendationMean != null ? 'analyst consensus' : 'no analyst coverage'
+      analyst?.recommendationMean != null ? 'analyst consensus' : /-USD$/.test(symbol) ? 'no analyst ratings (coins have none)' : 'no analyst coverage'
     }`,
     generatedAt: Date.now(),
   };

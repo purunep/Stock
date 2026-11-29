@@ -37,21 +37,21 @@ export default function AlignmentBar({ analysis }) {
 
       {m && (
         <div className="align-group">
-          <span className="align-title">Market</span>
+          <span className="align-title">{m.symbol === 'BTC-USD' ? 'Benchmark' : 'Market'}</span>
           <span
             className={`tf tf-${m.stance}`}
-            title={`S&P 500 (SPY): today ${fmtPct(m.changePct)}, ${m.aboveVwap ? 'above' : 'below'} VWAP; 5-min trend ${WORD[m.intradayTrend]}, daily trend ${WORD[m.dailyTrend]}.`}
+            title={`${m.name} (${m.symbol}): today ${fmtPct(m.changePct)}, ${m.aboveVwap ? 'above' : 'below'} VWAP; 5-min trend ${WORD[m.intradayTrend]}, daily trend ${WORD[m.dailyTrend]}.`}
           >
-            <span className="tf-label">S&amp;P 500</span>
+            <span className="tf-label">{m.name}</span>
             <span aria-hidden="true">{ARROW[m.stance]}</span>
             <span className="tf-word">{fmtPct(m.changePct)}</span>
           </span>
           {a.relStrength != null && (
             <span
               className={`tf ${a.relStrength >= 0 ? 'tf-up' : 'tf-down'}`}
-              title="Today's % change of this stock minus the S&P 500's. Positive = stronger than the market."
+              title={`Today's % change minus ${m.name}'s. Positive = stronger than the benchmark.`}
             >
-              <span className="tf-label">vs market</span>
+              <span className="tf-label">{m.symbol === 'BTC-USD' ? 'vs Bitcoin' : 'vs market'}</span>
               <span className="tf-word">
                 {a.relStrength >= 0 ? '+' : ''}
                 {a.relStrength.toFixed(2)} pts

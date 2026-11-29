@@ -17,21 +17,27 @@ const ago = (sec) => {
  * watchlist, the stock being viewed, the current top gainers and the biggest US companies.
  * Polls for new items and marks ones that arrived since the last refresh.
  */
-export default function LiveNews({ symbols, current, onSelect }) {
+export default function LiveNews({ symbols, current, onSelect, market = 'stocks' }) {
   const [state, setState] = useState({ data: null, error: null });
   const seen = useRef(new Set()); // headline ids already shown once
   const [fresh, setFresh] = useState(new Set());
   const [, tick] = useState(0); // re-render every 30 s so "5m ago" stays right
   const key = symbols.join(',');
+  const crypto = market === 'crypto';
+  const noun = crypto ? 'crypto' : 'stock';
 
   useEffect(() => {
+    // A market switch starts fresh: no stock headline under Crypto, no "New" flags carried over.
+    setState({ data: null, error: null });
+    setFresh(new Set());
+    seen.current = new Set();
     let alive = true;
     let timer;
     let first = true;
     const load = async () => {
       try {
         if (first || document.visibilityState === 'visible') {
-          const r = await fetch(`/api/news-feed?symbols=${encodeURIComponent(key)}`);
+          const r = await fetch(`/api/news-feed?symbols=${encodeURIComponent(key)}${market === 'crypto' ? '&market=crypto' : ''}`);
           const j = await r.json();
           if (!r.ok) throw new Error(j.error || 'News unavailable');
           if (!alive) return;
@@ -68,13 +74,13 @@ export default function LiveNews({ symbols, current, onSelect }) {
       clearInterval(clock);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [key]);
+  }, [key, market]);
 
   const { data, error } = state;
   if (data && !data.available) {
     return (
-      <aside className="card livenews" aria-label="Latest stock news">
-        <h2>Latest stock news</h2>
+      <aside className="card livenews" aria-label={`Latest ${noun} news`}>
+        <h2>Latest {noun} news</h2>
         <p className="movers-empty">{data.reason}</p>
       </aside>
     );
@@ -82,21 +88,21 @@ export default function LiveNews({ symbols, current, onSelect }) {
   const items = (data?.items || []).slice(0, SHOW);
 
   return (
-    <aside className="card livenews" aria-label="Latest stock news">
+    <aside className="card livenews" aria-label={`Latest ${noun} news`}>
       <div className="movers-head">
         <h2>
-          Latest stock news
+          Latest {noun} news
           <span className="live-dot" aria-hidden="true" />
         </h2>
         <div className="movers-sub">
-          Watchlist, top gainers &amp; big caps · checks every 5 s
+          {crypto ? 'Your coins, top gainers & major coins' : 'Watchlist, top gainers & big caps'} · checks every 5 s
           {data?.lastPoll ? <> · checked {new Date(data.lastPoll).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</> : null}
         </div>
       </div>
 
       {!data && !error && <p className="movers-empty">Loading…</p>}
       {error && !data && <p className="movers-empty">{error}</p>}
-      {data && items.length === 0 && <p className="movers-empty">No stock news in the last 24 hours yet.</p>}
+      {data && items.length === 0 && <p className="movers-empty">No {noun} news in the last 24 hours yet.</p>}
 
       <ol className="livenews-list">
         {items.map((n) => {

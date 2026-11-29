@@ -8,7 +8,7 @@ import {
   LineStyle,
   CrosshairMode,
 } from 'lightweight-charts';
-import { fmtPrice, fmtVolume, fmtTime } from './format.js';
+import { fmtPrice, fmtVolume, fmtTime, priceDigits } from './format.js';
 import { emaLine, vwapLine, obvLine, volumeSpikes, OVERLAYS } from './overlays.js';
 import { TradeZones, VolumeProfile, SessionShade, buildProfile } from './primitives.js';
 import { LiveCandle, BAR_SECONDS } from './liveCandle.js';
@@ -489,6 +489,15 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     };
     // Re-created after the price series (declared above) so the lines draw on top of the candles.
   }, [dark, chartType]);
+
+  // Axis / readout precision follows the price: coins can trade at a fraction of a cent, and
+  // a fixed 2 decimals would draw SHIB's $0.00000352 as "0.00".
+  const digits = priceDigits(quote?.price ?? 1);
+  useEffect(() => {
+    const fmt = { priceFormat: { type: 'price', precision: digits, minMove: 10 ** -digits } };
+    priceRef.current?.applyOptions(fmt);
+    for (const s of Object.values(overlayRefs.current)) s?.applyOptions(fmt);
+  }, [digits, chartType, dark]);
 
   // Push overlay data and visibility.
   useEffect(() => {

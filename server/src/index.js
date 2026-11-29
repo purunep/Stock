@@ -16,6 +16,7 @@ try {
 import { getChart, getWarmup, search, getTopMovers, getQuotes, diagnose, isValidSymbol, RANGES } from './yahoo.js';
 import { analyse } from './analysis.js';
 import { TickHub } from './ticks.js';
+import { getCryptoMovers, searchCrypto, coinNames, isCryptoSymbol, CRYPTO_DEFAULTS } from './crypto.js';
 import { getNews, getCatalyst, getNewsFeed, newsEnabled, CORE_SYMBOLS } from './news.js';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -89,7 +90,8 @@ app.get('/api/search', async (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q) return res.json([]);
   try {
-    res.json(await search(q.slice(0, 50)));
+    // ?market=crypto: coins only (Yahoo's own search mixes in futures and stocks).
+    res.json(req.query.market === 'crypto' ? await searchCrypto(q.slice(0, 50)) : await search(q.slice(0, 50)));
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }
@@ -112,7 +114,8 @@ app.get('/api/movers', async (req, res) => {
   // A forced 'pre' outside pre-market hours returns an empty list, since no trades fall in it.
   const force = ['pre', 'post', 'regular'].includes(req.query.session) ? req.query.session : null;
   try {
-    const data = await getTopMovers(3, force);
+    // Crypto never closes: its gainers are 24 h gainers from the coin list, no sessions.
+    const data = req.query.market === 'crypto' ? await getCryptoMovers(3) : await getTopMovers(3, force);
     // Tag each mover with its news catalyst ("Earnings", "Share offering", "No news"…).
     // Cached per symbol for 3 min, so this is ~3 Finnhub calls per 3 min at most.
     const movers = await Promise.all(
@@ -127,29 +130,36 @@ app.get('/api/movers', async (req, res) => {
 // Live market news: newest symbol-tagged headlines across the user's watchlist, the current
 // top gainers and the biggest US companies. ?symbols=AAPL,TSLA (max 15) = the user's list.
 app.get('/api/news-feed', async (req, res) => {
+  const crypto = req.query.market === 'crypto';
   const watch = String(req.query.symbols || '')
     .toUpperCase()
     .split(',')
     .map((s) => s.trim())
-    .filter((s) => /^[A-Z.]{1,6}$/.test(s))
+    .filter((s) => (crypto ? isCryptoSymbol(s) : /^[A-Z.]{1,6}$/.test(s)))
     .slice(0, 15);
   try {
     // Top gainers: whatever the movers panel currently shows (cached/snapshot, cheap).
-    const movers = await getTopMovers(3).then((d) => d.movers || []).catch(() => []);
+    const movers = await (crypto ? getCryptoMovers(3) : getTopMovers(3)).then((d) => d.movers || []).catch(() => []);
     const entries = [];
     const add = (symbol, name, reason) => {
       if (!entries.some((e) => e.symbol === symbol)) entries.push({ symbol, name, reason });
     };
     movers.forEach((m) => add(m.symbol, m.name, 'mover'));
     watch.forEach((s) => add(s, '', 'watch'));
-    CORE_SYMBOLS.forEach((s) => add(s, '', 'core'));
-    // Company names make the "headline names this company" check work (cached quotes).
+    (crypto ? CRYPTO_DEFAULTS : CORE_SYMBOLS).forEach((s) => add(s, '', 'core'));
+    // Names make the "headline names this company / coin" check work (cached lookups).
+    if (crypto) {
+      const names = await coinNames();
+      entries.forEach((e) => {
+        e.name = e.name || names.get(e.symbol) || '';
+      });
+    }
     await Promise.all(
       entries.filter((e) => !e.name).map(async (e) => {
         e.name = await getChart(e.symbol, '1d', { ttlMs: 10 * 60_000 }).then((d) => d.quote.name).catch(() => '');
       }),
     );
-    res.json(await getNewsFeed(entries, { limit: 10 }));
+    res.json(await getNewsFeed(entries, { limit: 10, kind: crypto ? 'crypto' : 'stock' }));
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }
@@ -160,8 +170,10 @@ app.get('/api/news/:symbol', async (req, res) => {
   if (!isValidSymbol(symbol)) return res.status(400).json({ error: 'Invalid symbol' });
   try {
     const sym = symbol.toUpperCase();
-    // Company name helps decide which articles are really about this company.
-    const name = await getChart(sym, '1d').then((d) => d.quote.name).catch(() => '');
+    // Company / coin name helps decide which articles are really about it.
+    const name = isCryptoSymbol(sym)
+      ? (await coinNames()).get(sym) || (await getChart(sym, '1d').then((d) => d.quote.name).catch(() => ''))
+      : await getChart(sym, '1d').then((d) => d.quote.name).catch(() => '');
     res.json(await getNews(sym, name));
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });

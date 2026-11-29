@@ -11,6 +11,8 @@ import { ema, last } from './indicators.js';
 import { getChart } from './yahoo.js';
 
 const MARKET = 'SPY';
+// Coins are measured against Bitcoin, the market they trade with, the way stocks use the S&P 500.
+const benchmarkFor = (symbol) => (/-USD$/.test(symbol) ? 'BTC-USD' : MARKET);
 
 const TIMEFRAMES = [
   { key: '1m', label: '1-min', range: '1d', note: 'today, 1-minute bars' },
@@ -57,11 +59,11 @@ function sessionVwap(bars, session) {
   return v ? pv / v : null;
 }
 
-async function marketCheck() {
+async function marketCheck(MKT = MARKET) {
   const [d1, d5, dy] = await Promise.all([
-    getChart(MARKET, '1d'),
-    getChart(MARKET, '5d', { ttlMs: 60_000 }),
-    getChart(MARKET, '2y', { ttlMs: 60_000 }),
+    getChart(MKT, '1d'),
+    getChart(MKT, '5d', { ttlMs: 60_000 }),
+    getChart(MKT, '2y', { ttlMs: 60_000 }),
   ]);
   const q = d1.quote;
   const vwap = sessionVwap(d1.bars, q.session);
@@ -74,8 +76,8 @@ async function marketCheck() {
   if (intraday === 'down' && daily === 'down') stance = 'down';
   if (intraday === 'down' && aboveVwap === false && q.changePct < -0.5) stance = 'down';
   return {
-    symbol: MARKET,
-    name: 'S&P 500',
+    symbol: MKT,
+    name: MKT === 'BTC-USD' ? 'Bitcoin' : 'S&P 500',
     price: q.price,
     changePct: q.changePct,
     vwap,
@@ -94,7 +96,7 @@ async function marketCheck() {
 export async function alignmentFor(symbol, quote, bars1d) {
   const [timeframes, market] = await Promise.all([
     timeframeTrends(symbol, bars1d),
-    marketCheck().catch(() => null),
+    marketCheck(benchmarkFor(symbol)).catch(() => null),
   ]);
   const known = timeframes.filter((t) => t.trend !== 'unknown');
   const up = known.filter((t) => t.trend === 'up').length;
@@ -102,7 +104,7 @@ export async function alignmentFor(symbol, quote, bars1d) {
   const consensus = up >= 3 && up > down ? 'up' : down >= 3 && down > up ? 'down' : 'mixed';
 
   // Relative strength: how the stock is doing today versus the market.
-  const isMarket = symbol === MARKET;
+  const isMarket = symbol === MARKET || symbol === 'BTC-USD';
   const relStrength =
     market && !isMarket && quote?.changePct != null && market.changePct != null
       ? Math.round((quote.changePct - market.changePct) * 100) / 100

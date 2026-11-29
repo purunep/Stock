@@ -13,7 +13,7 @@ import WatchlistPanel from './WatchlistPanel.jsx';
 import { useWatchlist } from './useWatchlist.js';
 import { useAnalysis } from './useAnalysis.js';
 import { useLiveFeed } from './useLiveFeed.js';
-import { fmtPrice, fmtChange, fmtPct, fmtVolume, fmtTime } from './format.js';
+import { fmtPrice, fmtChange, fmtPct, fmtVolume, fmtTime, isCrypto } from './format.js';
 
 const RANGES = [
   { key: '1d', label: '1D' },
@@ -24,6 +24,19 @@ const RANGES = [
   { key: '5y', label: '5Y' },
 ];
 const WATCHLIST = ['AMD','IBM', 'ANT', 'CBRS', 'INTC', 'OMH', 'CLRO', 'SPCX', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'GOOGL', 'FUSE', 'SKHY'  ,'FRVO' ,'BIYA' , 'MRAM', 'QNT', 'WCT', 'PLTR' , 'XNDU.TO', 'CNQ.TO' ,'VWAV'];
+const CRYPTO_PICKS = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'XRP-USD', 'DOGE-USD', 'ADA-USD', 'AVAX-USD', 'LINK-USD', 'BNB-USD', 'SHIB-USD', 'PEPE24478-USD', 'DOT-USD'];
+const MARKETS = {
+  stocks: { label: 'Stocks', brand: 'Live Stock Chart', defaultSymbol: 'AAPL', picks: WATCHLIST, seed: WATCHLIST.slice(0, 8) },
+  crypto: { label: 'Crypto', brand: 'Live Crypto Chart', defaultSymbol: 'BTC-USD', picks: CRYPTO_PICKS, seed: CRYPTO_PICKS.slice(0, 8) },
+};
+const LAST_KEY = 'lastSymbol.v1';
+const readLast = () => {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_KEY)) || {};
+  } catch {
+    return {};
+  }
+};
 const STATE_LABEL = {
   REGULAR: 'Market open',
   PRE: 'Pre-market',
@@ -32,10 +45,44 @@ const STATE_LABEL = {
   UNKNOWN: '',
 };
 
-const initialSymbol = () => new URLSearchParams(location.search).get('symbol')?.toUpperCase() || 'AAPL';
+// The symbol in the URL decides the market (BTC-USD -> crypto); otherwise the last tab used.
+const initialMarket = () => {
+  const s = new URLSearchParams(location.search).get('symbol');
+  if (s) return isCrypto(s) ? 'crypto' : 'stocks';
+  return localStorage.getItem('market.v1') === 'crypto' ? 'crypto' : 'stocks';
+};
+const initialSymbol = (market) => new URLSearchParams(location.search).get('symbol')?.toUpperCase() || readLast()[market] || MARKETS[market].defaultSymbol;
 
 export default function App() {
-  const [symbol, setSymbol] = useState(initialSymbol);
+  const [market, setMarket] = useState(initialMarket);
+  const [symbol, setSymbol] = useState(() => initialSymbol(initialMarket()));
+  const M = MARKETS[market];
+  const crypto = market === 'crypto';
+
+  // Switch tabs: remember where each market was, and open the other one where it was left.
+  const switchMarket = (next) => {
+    if (next === market) return;
+    const last = readLast();
+    last[market] = symbol;
+    localStorage.setItem(LAST_KEY, JSON.stringify(last));
+    localStorage.setItem('market.v1', next);
+    setMarket(next);
+    setSymbol(last[next] || MARKETS[next].defaultSymbol);
+  };
+  // Picking a coin from anywhere (a search hit, a news chip) belongs to the crypto tab, and a
+  // stock to the stocks tab, so route by the symbol.
+  const pick = (s) => {
+    const m = isCrypto(s) ? 'crypto' : 'stocks';
+    if (m !== market) {
+      const last = readLast();
+      last[market] = symbol;
+      last[m] = s;
+      localStorage.setItem(LAST_KEY, JSON.stringify(last));
+      localStorage.setItem('market.v1', m);
+      setMarket(m);
+    }
+    setSymbol(s);
+  };
   const [range, setRange] = useState('1d');
   const [chartType, setChartType] = useState('candle');
   const [dark, setDark] = useState(() => {
@@ -45,7 +92,7 @@ export default function App() {
   });
   const { quote, bars, warmup, resetSeq, status, error, loading, bus } = useLiveFeed(symbol, range);
   // User's own watchlist (left panel), saved in the browser. First run starts from the quick picks.
-  const watchlist = useWatchlist(WATCHLIST.slice(0, 8));
+  const watchlist = useWatchlist(M.seed, market);
   const analysis = useAnalysis(symbol);
   const news = useNews(symbol);
   const recoRef = useRef(null);
@@ -65,14 +112,30 @@ export default function App() {
     document.title = quote?.price != null && !loading ? `${symbol} ${fmtPrice(quote.price)}` : `${symbol} · Live`;
   }, [symbol, quote?.price, loading]);
 
+  useEffect(() => {
+    localStorage.setItem('market.v1', market);
+    document.title = `${symbol} · ${M.label}`;
+  }, [market]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const dir = quote?.change > 0 ? 'up' : quote?.change < 0 ? 'down' : 'flat';
   const live = status === 'live' && !error;
 
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">Live Stock Chart</div>
-        <SearchBox onSelect={setSymbol} />
+        <div className="brand">{M.brand}</div>
+        <nav className="tabs" role="tablist" aria-label="Market">
+          {Object.entries(MARKETS).map(([key, m]) => (
+            <button key={key} role="tab" aria-selected={key === market} className={`tab${key === market ? ' is-on' : ''}`} onClick={() => switchMarket(key)}>
+              {m.label}
+            </button>
+          ))}
+        </nav>
+        <SearchBox
+          onSelect={pick}
+          market={market}
+          placeholder={crypto ? 'Search coin (e.g. BTC, Solana, Pepe)' : undefined}
+        />
         <button className="ghost" onClick={toggleTheme} aria-label="Toggle theme">
           {dark ? 'Light' : 'Dark'}
         </button>
@@ -81,16 +144,16 @@ export default function App() {
       <PriceStrip symbol={symbol} quote={quote} loading={loading} bus={bus} />
 
       <nav className="watchlist" aria-label="Quick picks">
-        {WATCHLIST.map((s) => (
+        {M.picks.map((s) => (
           <button key={s} className={`chip${s === symbol ? ' is-on' : ''}`} onClick={() => setSymbol(s)}>
-            {s}
+            {crypto ? s.replace(/-USD$/, '').replace(/\d{4,}$/, '') : s}
           </button>
         ))}
       </nav>
 
       <div className="layout">
       <div className="layout-left">
-        <WatchlistPanel watchlist={watchlist} current={symbol} onSelect={setSymbol} />
+        <WatchlistPanel watchlist={watchlist} current={symbol} onSelect={setSymbol} market={market} />
       </div>
       <div className="layout-main">
       <main className="card">
@@ -162,7 +225,7 @@ export default function App() {
               ? status === 'connecting' ? 'Connecting…' : 'Reconnecting…'
               : loading
               ? 'Loading…'
-              : `Live · ${STATE_LABEL[quote?.marketState] || ''}`}
+              : `Live · ${crypto ? 'trades 24/7' : STATE_LABEL[quote?.marketState] || ''}`}
             {quote && !loading && live && (
               <span className="updated">updated {new Date(quote.updatedAt).toLocaleTimeString()}</span>
             )}
@@ -220,16 +283,21 @@ export default function App() {
       </div>
 
       <div className="layout-side">
-        <TopMovers current={symbol} onSelect={setSymbol} />
+        <TopMovers current={symbol} onSelect={setSymbol} market={market} />
         <LiveNews
-          symbols={[symbol, ...watchlist.list, ...WATCHLIST].filter((s, i, a) => a.indexOf(s) === i).slice(0, 15)}
+          symbols={[symbol, ...watchlist.list, ...M.picks].filter((s, i, a) => a.indexOf(s) === i).slice(0, 15)}
           current={symbol}
-          onSelect={setSymbol}
+          onSelect={pick}
+          market={market}
         />
       </div>
       </div>
 
-      <footer className="foot">Data: Yahoo Finance (may be delayed for some exchanges). Not investment advice.</footer>
+      <footer className="foot">
+        {crypto
+          ? 'Data: Yahoo Finance and Finnhub; crypto trades 24/7 and prices can differ slightly between exchanges. Not investment advice.'
+          : 'Data: Yahoo Finance (may be delayed for some exchanges). Not investment advice.'}
+      </footer>
     </div>
   );
 }

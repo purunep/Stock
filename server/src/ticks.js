@@ -123,6 +123,11 @@ class Upstream {
       }
     });
     ws.on('error', (e) => (this.stats.error = e.message));
+    ws.on('unexpected-response', (_req, res) => {
+      this.stats.error = `Unexpected server response: ${res.statusCode}`;
+      // Rate-limited or refused: wait several minutes before trying again.
+      this.refusedUntil = Date.now() + (res.statusCode === 429 ? 5 * 60_000 : 15 * 60_000);
+    });
     ws.on('close', (code) => {
       clearInterval(this.beat);
       this.stats.connected = false;
@@ -130,7 +135,7 @@ class Upstream {
       this.ws = null;
       if (!this.enabled || !this.symbols.size) return;
       this.stats.reconnects++;
-      const wait = Math.min(30_000, 1000 * 2 ** this.retry++);
+      const wait = Math.max(this.refusedUntil ? this.refusedUntil - Date.now() : 0, Math.min(30_000, 1000 * 2 ** this.retry++));
       this.timer = setTimeout(() => this.connect(), wait);
       this.timer.unref?.();
     });

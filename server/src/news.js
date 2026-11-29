@@ -57,12 +57,27 @@ const TAGS = [
   { key: 'contract', label: 'Contract / partnership', tone: 1, re: /\b(contract|partnership|agreement with|collaborat\w*|awarded|wins? .{0,20}deal)\b/ },
   { key: 'legal', label: 'Legal / regulatory', tone: -1, re: /\b(lawsuit|class action|sec (charges|probe|investigation)|investigation|subpoena|fraud|indict\w*)\b/ },
 ];
-const BULL = /\b(soar\w*|surg\w*|jump\w*|rall(y|ies|ied)|beat[s]?|tops?|record|raise[sd]?|upgrade[sd]?|strong(er)?|gain[s]?|climb\w*|approv\w*|wins?|boost\w*|outperform)\b/g;
-const BEAR = /\b(plung\w*|sink\w*|sank|fall[s]?|fell|drop\w*|tumbl\w*|miss(es|ed)?|cut[s]?|downgrade[sd]?|weak\w*|loss(es)?|slump\w*|lower|warn\w*|halt\w*|underperform|slash\w*|decline\w*)\b/g;
+// Crypto has its own kinds of news: a share offering or earnings say nothing about a coin,
+// but a hack, an ETF decision, an exchange listing or a token unlock move it a lot.
+const CRYPTO_TAGS = [
+  { key: 'hack', label: 'Hack / exploit', tone: -1, re: /\b(hack(ed|s|er|ers)?|exploit(ed|s)?|drain(ed|s)?|stolen|theft|breach|rug ?pull|attack(ed|s)?|compromised)\b/ },
+  { key: 'delisting', label: 'Delisting / halt', tone: -1, re: /\b(delist\w*|suspends? (withdrawals?|deposits?|trading)|trading halt\w*|depeg\w*)\b/ },
+  { key: 'etf', label: 'ETF', tone: 0, re: /\b(etfs?|spot (bitcoin|ether|eth|btc|sol)\b)/ },
+  { key: 'regulation', label: 'Regulation / legal', tone: 0, re: /\b(sec\b|cftc|lawsuit|sues?|sued|ban(s|ned)?|regulat\w*|court|ruling|settle\w*|crackdown|sanction\w*|investigation|indict\w*|fraud|bill|legislation)\b/ },
+  { key: 'listing', label: 'Exchange listing', tone: 1, re: /\b(lists?|listing|listed|launches? trading|adds? support)\b.{0,30}\b(binance|coinbase|kraken|robinhood|upbit|okx|bybit)\b|\b(binance|coinbase|kraken|robinhood|upbit|okx|bybit)\b.{0,30}\b(lists?|listing|listed|adds?)\b/ },
+  { key: 'unlock', label: 'Token unlock / supply', tone: -1, re: /\b(unlock\w*|token (release|supply)|vesting|airdrop\w*|burn(s|ed|ing)?|halving)\b/ },
+  { key: 'upgrade', label: 'Network upgrade', tone: 1, re: /\b(upgrade|hard fork|mainnet|testnet|launch(es|ed)? (v\d|mainnet)|protocol update)\b/ },
+  { key: 'partnership', label: 'Partnership / adoption', tone: 1, re: /\b(partner(s|ship|ships|ed)?|integrat\w*|adopt\w*|collaborat\w*|accepts? (bitcoin|crypto)|treasury|reserve)\b/ },
+  { key: 'whale', label: 'Whale / on-chain', tone: 0, re: /\b(whales?|on-?chain|outflows?|inflows?|accumulat\w*|liquidat\w*|open interest|funding rate)\b/ },
+  { key: 'price', label: 'Price move', tone: 0, re: /\b(all-time high|ath|record high|breaks? (above|below|through)|crash(es|ed)?|plunges?|surges?|soars?|rall(y|ies|ied))\b/ },
+];
+const BULL = /\b(soar\w*|surg\w*|jump\w*|rall(y|ies|ied)|beat[s]?|tops?|record|raise[sd]?|upgrade[sd]?|strong(er)?|gain[s]?|climb\w*|approv\w*|wins?|boost\w*|outperform|bullish|moon\w*|breakout|accumulat\w*)\b/g;
+const BEAR = /\b(plung\w*|sink\w*|sank|fall[s]?|fell|drop\w*|tumbl\w*|miss(es|ed)?|cut[s]?|downgrade[sd]?|weak\w*|loss(es)?|slump\w*|lower|warn\w*|halt\w*|underperform|slash\w*|decline\w*|bearish|crash\w*|dump\w*|outflows?|liquidat\w*|sell-?off)\b/g;
 
-function classify(text) {
+function classify(text, kind = 'stock') {
   const t = text.toLowerCase();
-  const tags = TAGS.filter((x) => x.re.test(t)).map(({ key: k, label, tone }) => ({ key: k, label, tone }));
+  const tagSet = kind === 'crypto' ? CRYPTO_TAGS : TAGS;
+  const tags = tagSet.filter((x) => x.re.test(t)).map(({ key: k, label, tone }) => ({ key: k, label, tone }));
   const bull = (t.match(BULL) || []).length;
   const bear = (t.match(BEAR) || []).length;
   let tone = Math.sign(bull - bear);
@@ -77,6 +92,8 @@ function classify(text) {
 
 /** Words that identify the company in a headline: ticker + its name without legal suffixes. */
 function identifiers(symbol, name) {
+  const isCoin = /-USD$/.test(symbol);
+  if (isCoin) return coinIdentifiers(symbol, name);
   const clean = String(name || '')
     .replace(/[,.]/g, ' ')
     .replace(/\b(the|inc|incorporated|corp|corporation|co|company|ltd|limited|plc|holdings?|group|sa|nv|ag|class [a-z]|common stock|ordinary shares)\b/gi, ' ')
@@ -99,6 +116,32 @@ function identifiers(symbol, name) {
   };
 }
 
+/**
+ * Coins: "BTC-USD" is named "Bitcoin" or "BTC" in headlines. Short or ambiguous tickers
+ * (SOL, ADA, LINK, OP...) only count in capitals, or when the coin's name is also there.
+ */
+function coinIdentifiers(symbol, name) {
+  const ticker = symbol.replace(/-USD$/, '');
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const cleanName = String(name || '')
+    .replace(/\s+USD$/i, '')
+    .replace(/\b(coin|token|protocol|network|finance|labs?|dao)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const phrase = cleanName.length >= 3 && cleanName.toUpperCase() !== ticker ? cleanName.toLowerCase() : '';
+  const nameRe = phrase ? new RegExp('(^|[^a-z0-9])' + esc(phrase) + "(['\u2019]s)?([^a-z0-9]|$)", 'i') : null;
+  // Ticker: capitals only ("SOL" yes, "sol"/"Sol" no), not glued to other letters or digits.
+  const tickerRe = new RegExp('(^|[^A-Za-z0-9$])[$]?' + esc(ticker) + '(?![A-Za-z0-9])');
+  return {
+    tickerRe,
+    phrase,
+    names: (text) => {
+      const t = String(text || '');
+      return (nameRe ? nameRe.test(t) : false) || tickerRe.test(t);
+    },
+  };
+}
+
 const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? u : null);
 
 /**
@@ -112,9 +155,11 @@ function companyNewsPath(symbol) {
 }
 
 export async function getNews(symbol, name) {
-  if (!newsEnabled()) return { available: false, reason: 'News is off: set FINNHUB_API_KEY on the server.' };
-  if (!/^[A-Z.]{1,6}$/.test(symbol)) return { available: false, reason: 'News covers US-listed stocks only.' };
-  const raw = await finnhub(companyNewsPath(symbol), 3 * 60_000);
+  const kind = /-USD$/.test(symbol) ? 'crypto' : 'stock';
+  // Coins have no Finnhub company-news feed: they use the publisher feeds + Yahoo (no key).
+  if (kind === 'stock' && !newsEnabled()) return { available: false, reason: 'News is off: set FINNHUB_API_KEY on the server.' };
+  if (kind === 'stock' && !/^[A-Z.]{1,6}$/.test(symbol)) return { available: false, reason: 'News covers US-listed stocks only.' };
+  const raw = kind === 'crypto' ? await coinArticles(symbol) : await finnhub(companyNewsPath(symbol), 3 * 60_000);
   const { names } = identifiers(symbol, name);
 
   const seen = new Set();
@@ -132,8 +177,8 @@ export async function getNews(symbol, name) {
     const relevant = inHeadline || names(summary);
     // Tag from the headline; the summary only adds tone. Roundup summaries list other
     // companies' earnings, offerings etc., which would mis-tag this one.
-    const { tags } = classify(headline);
-    const { tone } = classify(`${headline}. ${summary}`);
+    const { tags } = classify(headline, kind);
+    const { tone } = classify(`${headline}. ${summary}`, kind);
     items.push({
       id: a.id,
       time: a.datetime,
@@ -151,25 +196,26 @@ export async function getNews(symbol, name) {
   // Show articles about this company first; fill up with other mentions.
   const list = [...items.filter((i) => i.relevant), ...items.filter((i) => !i.relevant)].slice(0, 12);
 
-  return { available: true, symbol, items: list, catalyst: summarise(items), updatedAt: Date.now() };
+  return { available: true, symbol, kind, items: list, catalyst: summarise(items, kind), updatedAt: Date.now() };
 }
 
 /** What, if anything, is driving the stock: the last 24 hours of relevant news. */
-function summarise(items) {
+function summarise(items, kind = 'stock') {
   const now = Date.now() / 1000;
+  const TAGSET = kind === 'crypto' ? CRYPTO_TAGS : TAGS;
   const fresh = items.filter((i) => i.relevant && now - i.time < 86400);
   if (!fresh.length) {
-    return { fresh: 0, tone: 0, label: 'No company news in the last 24 h', key: 'none', latest: null };
+    return { fresh: 0, tone: 0, label: kind === 'crypto' ? 'No coin news in the last 24 h' : 'No company news in the last 24 h', key: 'none', latest: null };
   }
   // Main catalyst: the most common tag in the last 24 h (ties -> higher-priority tag), so a
   // stray "earnings" mention in one opinion piece doesn't outrank the real story.
-  const order = TAGS.map((t) => t.key);
+  const order = TAGSET.map((t) => t.key);
   const counts = new Map();
   // Only headlines that name the company decide the catalyst.
   for (const i of fresh.filter((x) => x.inHeadline)) for (const t of i.tags) counts.set(t.key, { ...t, n: (counts.get(t.key)?.n || 0) + 1 });
   const ranked = [...counts.values()].sort((a, b) => b.n - a.n || order.indexOf(a.key) - order.indexOf(b.key));
   // Negative structural news (offering, bankruptcy…) always wins: it changes the trade.
-  const main = ranked.find((t) => TAGS.find((x) => x.key === t.key)?.tone === -1) || ranked[0];
+  const main = ranked.find((t) => TAGSET.find((x) => x.key === t.key)?.tone === -1) || ranked[0];
   // Newer news counts more (halves every 6 h).
   const score = fresh.reduce((s, i) => s + i.tone * Math.pow(0.5, (now - i.time) / 21600), 0);
   const tone = score > 0.3 ? 1 : score < -0.3 ? -1 : 0;
@@ -260,6 +306,80 @@ async function yahooSearchNews(symbol) {
   }
 }
 
+// ---- crypto news sources -----------------------------------------------------------
+// Coin news comes from the crypto publishers' own RSS feeds (free, no key; a few minutes
+// fresh), plus Finnhub's "crypto" category and Yahoo. None of them says which coin a story is
+// about, so stories are matched to coins by name in the headline (see coinIdentifiers).
+const PUBLISHERS = [
+  { name: 'CoinDesk', url: 'https://www.coindesk.com/arc/outboundfeeds/rss/' },
+  { name: 'Cointelegraph', url: 'https://cointelegraph.com/rss' },
+  { name: 'Decrypt', url: 'https://decrypt.co/feed' },
+];
+const xmlTag = (block, tag) => {
+  const a = block.indexOf('<' + tag);
+  if (a < 0) return '';
+  const b = block.indexOf('>', a) + 1;
+  const c = block.indexOf('</' + tag + '>', b);
+  return c < 0 ? '' : decode(block.slice(b, c));
+};
+const pubCache = { at: 0, value: [] };
+
+/** Latest stories from the crypto publishers' RSS feeds, cached for 20 s. Never throws. */
+async function publisherFeeds() {
+  if (Date.now() - pubCache.at < 20_000) return pubCache.value;
+  const lists = await Promise.all(
+    PUBLISHERS.map(async (p) => {
+      try {
+        const r = await fetch(`${p.url}${p.url.includes('?') ? '&' : '?'}_=${Date.now()}`, {
+          headers: { ...YH, Accept: 'application/rss+xml,text/xml,*/*', 'Cache-Control': 'no-cache' },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!r.ok) return [];
+        const xml = await r.text();
+        return xml
+          .split('<item')
+          .slice(1)
+          .map((block) => {
+            const time = Math.floor(Date.parse(xmlTag(block, 'pubDate')) / 1000);
+            return {
+              id: xmlTag(block, 'guid') || xmlTag(block, 'link'),
+              headline: xmlTag(block, 'title'),
+              summary: xmlTag(block, 'description').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300),
+              url: xmlTag(block, 'link'),
+              time,
+              source: p.name,
+              related: null,
+            };
+          })
+          .filter((a) => a.headline && a.time);
+      } catch {
+        return [];
+      }
+    }),
+  );
+  pubCache.value = lists.flat();
+  pubCache.at = Date.now();
+  return pubCache.value;
+}
+
+/** Finnhub's crypto-category news (publisher stories, ~hours behind), cached 2 min. */
+async function finnhubCryptoNews() {
+  const raw = await finnhub('/news?category=crypto', FEED_TTL_MS);
+  return (Array.isArray(raw) ? raw : []).map((a) => ({ id: a.id, headline: a.headline, summary: a.summary, url: a.url, time: a.datetime, source: a.source }));
+}
+
+/** Everything we can read about coins right now, newest first (used by the per-coin panel). */
+async function coinArticles(symbol) {
+  const [pubs, yRss, ySearch, fin] = await Promise.all([
+    publisherFeeds(),
+    yahooRss([symbol]),
+    yahooSearchNews(symbol),
+    newsEnabled() ? finnhubCryptoNews().catch(() => []) : Promise.resolve([]),
+  ]);
+  // getNews() reads `datetime`; keep one shape.
+  return [...pubs, ...yRss, ...ySearch, ...fin].map((a) => ({ ...a, datetime: a.time }));
+}
+
 // ---- live feed poller ---------------------------------------------------------------
 // While anyone is looking, a background loop keeps a merged pool of articles fresh:
 //   every POLL_MS:          Yahoo RSS for all tracked symbols (1-2 calls)
@@ -268,12 +388,14 @@ async function yahooSearchNews(symbol) {
 // Requests just read the pool, so polling the endpoint every few seconds costs nothing.
 const POLL_MS = 5_000;
 const IDLE_MS = 60_000;
-const feed = { entries: [], pool: new Map(), timer: null, lastAsked: 0, rot: 0, busy: false, lastPoll: 0 };
+// One live pool per market: stocks and crypto never mix, and each polls its own sources.
+const newFeed = (kind) => ({ kind, entries: [], pool: new Map(), timer: null, lastAsked: 0, rot: 0, busy: false, lastPoll: 0 });
+const feeds = { stock: newFeed('stock'), crypto: newFeed('crypto') };
 
 const norm = (h) => h.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 90);
 
 /** Add articles to the pool, tagging each with the tracked symbols it is about. */
-function ingest(articles, entries, sourceSymbol = null) {
+function ingest(feed, articles, entries) {
   const now = Date.now() / 1000;
   const ids = entries.map((e) => ({ e, ...identifiers(e.symbol, e.name) }));
   for (const a of articles) {
@@ -293,8 +415,8 @@ function ingest(articles, entries, sourceSymbol = null) {
       cur.time = Math.min(cur.time, a.time); // earliest report time
       continue;
     }
-    const { tags } = classify(headline);
-    const { tone } = classify(`${headline}. ${a.summary || ''}`);
+    const { tags } = classify(headline, feed.kind);
+    const { tone } = classify(`${headline}. ${a.summary || ''}`, feed.kind);
     feed.pool.set(k, {
       id: String(a.id || k),
       time: a.time,
@@ -311,14 +433,14 @@ function ingest(articles, entries, sourceSymbol = null) {
   for (const [k, v] of feed.pool) if (now - v.time > 86400) feed.pool.delete(k);
 }
 
-async function pollOnce() {
+async function pollOnce(feed) {
   if (feed.busy || !feed.entries.length) return;
   feed.busy = true;
   try {
     const entries = feed.entries;
     const symbols = entries.map((e) => e.symbol);
-    // 1) Yahoo RSS, all symbols.
-    const rss = yahooRss(symbols);
+    // 1) Yahoo RSS, all symbols (crypto also reads the coin publishers' own feeds).
+    const rss = feed.kind === 'crypto' ? Promise.all([yahooRss(symbols), publisherFeeds()]).then((a) => a.flat()) : yahooRss(symbols);
     // 2) Yahoo search, rotating 2 symbols per tick (movers first).
     const pick = [];
     for (let i = 0; i < 2 && i < entries.length; i++) pick.push(entries[(feed.rot + i) % entries.length]);
@@ -326,7 +448,7 @@ async function pollOnce() {
     const search = Promise.all(pick.map((e) => yahooSearchNews(e.symbol)));
     // 3) Finnhub, stalest symbols within budget.
     let fin = Promise.resolve([]);
-    if (newsEnabled()) {
+    if (feed.kind === 'stock' && newsEnabled()) {
       const stale = entries
         .map((e) => ({ e, at: cache.get(companyNewsPath(e.symbol))?.at ?? 0 }))
         .filter((x) => Date.now() - x.at > FEED_TTL_MS)
@@ -335,16 +457,22 @@ async function pollOnce() {
       fin = Promise.all(stale.slice(0, room).map(({ e }) => finnhub(companyNewsPath(e.symbol), FEED_TTL_MS).catch(() => null)));
     }
     const [rssItems, searchItems] = await Promise.all([rss, search, fin]);
-    ingest(rssItems, entries);
-    ingest(searchItems.flat(), entries);
-    // Finnhub items from cache (cheap; covers symbols the Yahoo calls missed).
-    for (const e of entries) {
-      const hit = cache.get(companyNewsPath(e.symbol));
-      if (!hit || !Array.isArray(hit.value)) continue;
-      ingest(
-        hit.value.map((a) => ({ id: a.id, headline: a.headline, summary: a.summary, url: a.url, time: a.datetime, source: a.source })),
-        [e],
-      );
+    ingest(feed, rssItems, entries);
+    ingest(feed, searchItems.flat(), entries);
+    if (feed.kind === 'crypto') {
+      // Finnhub's crypto category is symbol-less like the publisher feeds: match by coin name.
+      if (newsEnabled()) ingest(feed, await finnhubCryptoNews().catch(() => []), entries);
+    } else {
+      // Finnhub items from cache (cheap; covers symbols the Yahoo calls missed).
+      for (const e of entries) {
+        const hit = cache.get(companyNewsPath(e.symbol));
+        if (!hit || !Array.isArray(hit.value)) continue;
+        ingest(
+          feed,
+          hit.value.map((a) => ({ id: a.id, headline: a.headline, summary: a.summary, url: a.url, time: a.datetime, source: a.source })),
+          [e],
+        );
+      }
     }
     feed.lastPoll = Date.now();
   } finally {
@@ -352,7 +480,7 @@ async function pollOnce() {
   }
 }
 
-function startPoller() {
+function startPoller(feed) {
   if (feed.timer) return;
   feed.timer = setInterval(() => {
     if (Date.now() - feed.lastAsked > IDLE_MS) {
@@ -360,7 +488,7 @@ function startPoller() {
       feed.timer = null;
       return;
     }
-    pollOnce().catch(() => {});
+    pollOnce(feed).catch(() => {});
   }, POLL_MS);
   feed.timer.unref?.();
 }
@@ -369,13 +497,14 @@ function startPoller() {
  * @param entries  [{ symbol, name, reason }] reason = 'watch' | 'mover' | 'core'
  * @returns newest symbol-tagged headlines from the last 24 h, deduplicated across symbols
  */
-export async function getNewsFeed(entries, { limit = 10 } = {}) {
+export async function getNewsFeed(entries, { limit = 10, kind = 'stock' } = {}) {
+  const feed = feeds[kind] || feeds.stock;
   feed.lastAsked = Date.now();
   // Track the union of what's being asked for (latest request first), capped.
   const merged = [...entries, ...feed.entries.filter((e) => !entries.some((x) => x.symbol === e.symbol))].slice(0, 30);
   feed.entries = merged;
-  startPoller();
-  if (!feed.lastPoll) await pollOnce(); // first request waits for one round
+  startPoller(feed);
+  if (!feed.lastPoll) await pollOnce(feed); // first request waits for one round
 
   const reason = new Map(entries.map((e) => [e.symbol, e.reason]));
   const items = [...feed.pool.values()]
@@ -393,7 +522,12 @@ export async function getNewsFeed(entries, { limit = 10 } = {}) {
     items,
     symbolsChecked: entries.length,
     symbolsTotal: entries.length,
-    sources: newsEnabled() ? ['Yahoo Finance', 'Finnhub'] : ['Yahoo Finance'],
+    sources:
+      kind === 'crypto'
+        ? ['Yahoo Finance', 'CoinDesk', 'Cointelegraph', 'Decrypt', ...(newsEnabled() ? ['Finnhub'] : [])]
+        : newsEnabled()
+        ? ['Yahoo Finance', 'Finnhub']
+        : ['Yahoo Finance'],
     lastPoll: feed.lastPoll,
     updatedAt: Date.now(),
   };

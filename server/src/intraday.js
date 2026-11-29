@@ -125,7 +125,8 @@ export async function intradaySignals(symbol) {
 
   // 3. Opening-range breakout (first 15 minutes)
   const orBars = bars.filter((b) => b.time < sess.start + 15 * MIN);
-  if (elapsedMin >= 20 && orBars.length >= 3) {
+  // Coins have no daily open, so there is no opening range to break out of.
+  if (!/-USD$/.test(symbol) && elapsedMin >= 20 && orBars.length >= 3) {
     const orH = Math.max(...orBars.map((b) => b.high));
     const orL = Math.min(...orBars.map((b) => b.low));
     let score, detail;

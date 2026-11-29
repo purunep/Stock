@@ -1,6 +1,18 @@
+/**
+ * Decimal places for a price: 2 for normal prices, more for sub-dollar ones so a coin at
+ * $0.00000352 doesn't show as 0.0000. Always keeps at least 3 significant digits.
+ */
+export function priceDigits(v) {
+  const a = Math.abs(v);
+  if (!a) return 2;
+  if (a >= 1) return 2;
+  if (a >= 0.1) return 4;
+  return Math.min(12, Math.max(4, 3 - Math.floor(Math.log10(a))));
+}
+
 export function fmtPrice(v, currency) {
   if (v == null || Number.isNaN(v)) return '—';
-  const digits = Math.abs(v) < 1 ? 4 : 2;
+  const digits = priceDigits(v);
   return new Intl.NumberFormat(undefined, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
@@ -32,3 +44,6 @@ export function fmtTime(sec, timeZone, withTime = true) {
     ...(withTime ? { hour: '2-digit', minute: '2-digit' } : { year: 'numeric' }),
   }).format(new Date(sec * 1000));
 }
+
+/** Short market label for a symbol: crypto pairs end in -USD. */
+export const isCrypto = (symbol) => /-USD$/i.test(String(symbol || ''));
