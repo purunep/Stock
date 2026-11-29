@@ -121,6 +121,14 @@ The **Crypto** tab (next to **Stocks** in the top bar) shows the same chart, liv
 - **News** comes from the coin publishers' own feeds (CoinDesk, Cointelegraph, Decrypt), Yahoo and Finnhub's crypto category. None of them names the coin in a structured way, so a story is matched to a coin by its name or capitalised ticker: "Bitcoin", "BTC", or "$BTC". Short tickers that are also ordinary words only count in capitals, so "sol in the soil" isn't tagged as Solana. Coin catalysts are things like hacks, ETF decisions, exchange listings, token unlocks, network upgrades and regulation. A hack or unlock counts against a Buy the same way a share offering does for a stock.
 - **Live trades** come from Finnhub's exchange feed (Coinbase and Binance pairs) when the key is set, and from Yahoo otherwise. Finnhub's coverage of small coins is patchy, and rate limits drop connections, so a coin may update every few seconds instead of on every trade.
 
+**CAD view.** On the Crypto tab, a **USD | CAD** switch (next to the tabs) shows everything in Canadian dollars: the chart, live price and ticks, key-prices strip, watchlist, top gainers, the signal's price levels and volumes (`C$`). The choice is remembered. Coins keep their `-USD` symbols behind the scenes, so signals, news and live trades work exactly as before; prices are converted at the **live USD/CAD rate** (`server/src/fx.js`, from Yahoo's `CAD=X`):
+- **Each bar uses the rate of its own time** (a per-minute rate for today and the last 5 days, a 5-minute rate for the last month, a daily rate beyond that), so a 5-year chart isn't distorted by today's rate.
+- **The day's change is measured CAD to CAD**, from the 00:00 UTC close converted at that moment's rate. If the Canadian dollar falls 1% while a coin is flat in USD, the CAD view shows the coin up 1%, which is what holding it in CAD would feel like.
+- **Accuracy check:** against Yahoo's own `BTC-CAD` price, the converted price was within 0.1% on 90% of one-minute bars (median 0.02%). A few small differences remain because Yahoo's CAD pair is priced on different exchanges. Coins with no `-CAD` pair on Yahoo (PEPE, EVAA) can only be shown by conversion.
+- **Forex closes at weekends but coins trade**, so the rate is held flat from Friday's close until it reopens.
+- If no rate can be loaded, live ticks are held back rather than showing USD prices in a CAD chart.
+- Stocks ignore the option.
+
 **What doesn't change:** the probability rating, the trade levels, the volume tools, the chart overlays, the watchlist and the live news box all run the same way for coins.
 
 ### Pre-market and after-hours

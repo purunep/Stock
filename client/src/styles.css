@@ -662,3 +662,11 @@ a.ln-head:hover { text-decoration: underline; }
   .chart { height: 340px; }
   .status { margin-left: 0; }
 }
+
+/* Currency switch (Crypto tab) and CAD tag */
+.cur-switch { flex: none; }
+.cur-switch button { font-size: 12px; padding: 5px 10px; font-weight: 600; }
+.cur-tag {
+  align-self: center; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; padding: 2px 6px; border-radius: 4px;
+  border: 1px solid var(--axis); color: var(--text-secondary); background: var(--wash);
+}

@@ -16,6 +16,7 @@ try {
 import { getChart, getWarmup, search, getTopMovers, getQuotes, diagnose, isValidSymbol, RANGES } from './yahoo.js';
 import { analyse } from './analysis.js';
 import { TickHub } from './ticks.js';
+import { loadFx } from './fx.js';
 import { getCryptoMovers, searchCrypto, coinNames, isCryptoSymbol, CRYPTO_DEFAULTS } from './crypto.js';
 import { getNews, getCatalyst, getNewsFeed, newsEnabled, CORE_SYMBOLS } from './news.js';
 
@@ -73,6 +74,9 @@ setInterval(() => {
   for (const [ip, h] of hits) if (now > h.reset) hits.delete(ip);
 }, WINDOW_MS).unref();
 
+// ?currency=CAD asks for Canadian dollars (coins only; stocks ignore it).
+const curOf = (req) => (String(req.query.currency || '').toUpperCase() === 'CAD' ? 'CAD' : 'USD');
+
 // Batch quotes for the user's watchlist: ?symbols=AAPL,TSLA (max 50).
 app.get('/api/quotes', async (req, res) => {
   const symbols = String(req.query.symbols || '')
@@ -80,7 +84,7 @@ app.get('/api/quotes', async (req, res) => {
     .map((s) => s.trim())
     .filter(Boolean);
   try {
-    res.json(await getQuotes(symbols));
+    res.json(await getQuotes(symbols, { currency: curOf(req) }));
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }
@@ -103,7 +107,7 @@ app.get('/api/chart/:symbol', async (req, res) => {
   if (!isValidSymbol(symbol)) return res.status(400).json({ error: 'Invalid symbol' });
   if (!RANGES[range]) return res.status(400).json({ error: 'Invalid range' });
   try {
-    res.json(await getChart(symbol.toUpperCase(), range));
+    res.json(await getChart(symbol.toUpperCase(), range, { currency: curOf(req) }));
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }
@@ -115,7 +119,7 @@ app.get('/api/movers', async (req, res) => {
   const force = ['pre', 'post', 'regular'].includes(req.query.session) ? req.query.session : null;
   try {
     // Crypto never closes: its gainers are 24 h gainers from the coin list, no sessions.
-    const data = req.query.market === 'crypto' ? await getCryptoMovers(3) : await getTopMovers(3, force);
+    const data = req.query.market === 'crypto' ? await getCryptoMovers(3, { currency: curOf(req) }) : await getTopMovers(3, force);
     // Tag each mover with its news catalyst ("Earnings", "Share offering", "No news"…).
     // Cached per symbol for 3 min, so this is ~3 Finnhub calls per 3 min at most.
     const movers = await Promise.all(
@@ -184,7 +188,7 @@ app.get('/api/analysis/:symbol', async (req, res) => {
   const { symbol } = req.params;
   if (!isValidSymbol(symbol)) return res.status(400).json({ error: 'Invalid symbol' });
   try {
-    res.json(await analyse(symbol.toUpperCase()));
+    res.json(await analyse(symbol.toUpperCase(), { currency: curOf(req) }));
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }
@@ -222,9 +226,9 @@ tickHub = new TickHub({ finnhubKey: process.env.FINNHUB_API_KEY || '' });
 const send = (ws, msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
 
 async function poll(feed) {
-  const key = `${feed.symbol}:${feed.range}`;
+  const key = `${feed.symbol}:${feed.range}${feed.currency === 'CAD' ? ':CAD' : ''}`;
   try {
-    const data = await getChart(feed.symbol, feed.range);
+    const data = await getChart(feed.symbol, feed.range, { currency: feed.currency });
     feed.last = data;
     const msg = { type: 'tick', key, quote: data.quote, bars: data.bars.slice(-3) };
     for (const ws of feed.clients) send(ws, msg);
@@ -247,24 +251,27 @@ function leave(ws) {
   }
 }
 
-async function join(ws, symbol, range) {
+async function join(ws, symbol, range, currency = 'USD') {
   leave(ws);
-  const key = `${symbol}:${range}`;
+  // Only coins have a CAD view; a stock always gets USD.
+  const cur = currency === 'CAD' && /-USD$/.test(symbol) ? 'CAD' : 'USD';
+  const key = `${symbol}:${range}${cur === 'CAD' ? ':CAD' : ''}`;
   ws.feedKey = key;
   // Live trades start flowing immediately, in parallel with the chart snapshot below.
-  tickHub.watch(ws, symbol);
+  if (cur === 'CAD') await loadFx().catch(() => {}); // rate ready before the first converted trade
+  tickHub.watch(ws, symbol, { currency: cur });
   let feed = feeds.get(key);
   if (!feed) {
-    feed = { symbol, range, clients: new Set(), last: null };
+    feed = { symbol, range, currency: cur, clients: new Set(), last: null };
     feed.timer = setInterval(() => poll(feed), POLL_MS[range] ?? POLL_MS.default);
     feeds.set(key, feed);
   }
   feed.clients.add(ws);
   try {
-    const data = await getChart(symbol, range);
-    const warmup = await getWarmup(symbol, range, data.bars[0]?.time);
+    const data = await getChart(symbol, range, { currency: cur });
+    const warmup = await getWarmup(symbol, range, data.bars[0]?.time, { currency: cur });
     if (ws.feedKey !== key) return; // client switched while we were fetching
-    send(ws, { type: 'snapshot', key, quote: data.quote, bars: data.bars, warmup });
+    send(ws, { type: 'snapshot', key, currency: cur, quote: data.quote, bars: data.bars, warmup });
   } catch (e) {
     send(ws, { type: 'error', key, error: e.message });
   }
@@ -288,7 +295,7 @@ wss.on('connection', (ws) => {
       const symbol = String(msg.symbol || '').toUpperCase();
       const range = RANGES[msg.range] ? msg.range : '1d';
       if (!isValidSymbol(symbol)) return send(ws, { type: 'error', error: 'Invalid symbol' });
-      join(ws, symbol, range);
+      join(ws, symbol, range, msg.currency === 'CAD' ? 'CAD' : 'USD');
     } else if (msg.type === 'unsubscribe') {
       leave(ws);
     }

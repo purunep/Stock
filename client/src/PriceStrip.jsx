@@ -1,4 +1,4 @@
-import { fmtPrice, fmtPct } from './format.js';
+import { fmtPrice, fmtPct, displaySymbol, currencySign } from './format.js';
 import { LivePrice } from './LivePrice.jsx';
 
 /**
@@ -18,7 +18,8 @@ export default function PriceStrip({ symbol, quote, loading, bus }) {
   return (
     <section className={`pricestrip${ready ? '' : ' is-dim'}`} aria-label={`${symbol} key prices`}>
       <div className="ps-id">
-        <span className="ps-sym">{symbol}</span>
+        <span className="ps-sym">{displaySymbol(symbol)}</span>
+        {ready && quote.currency === 'CAD' && <span className="cur-tag" title="Canadian dollars, converted at the live USD/CAD rate">CAD</span>}
         {ready && (
           <>
             <LivePrice bus={bus} base={price} prevClose={quote.prevClose} className="ps-price" showChange={quote.marketState === 'REGULAR'} sign="ps-chg" />

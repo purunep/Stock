@@ -37,6 +37,8 @@ const WARMUP_BARS_1M = 3 * 390;
 const SYMBOL_RE = /^[A-Za-z0-9.\-^=]{1,20}$/;
 export const isValidSymbol = (s) => typeof s === 'string' && SYMBOL_RE.test(s);
 
+import { isCoin, loadFx, convertChartToCad, convertBarsToCad, currentRate, rateAt } from './fx.js';
+
 // Tiny TTL cache so many clients / rapid range switches don't hammer Yahoo.
 const cache = new Map();
 async function cached(key, ttlMs, fn) {
@@ -179,9 +181,18 @@ const chartUrl = (symbol, p) =>
  * Bars immediately before `firstTime` at the same interval as `rangeKey`, for warming up
  * indicators. Cached for 10 minutes (the history doesn't change). Never throws.
  */
-export async function getWarmup(symbol, rangeKey, firstTime) {
+export async function getWarmup(symbol, rangeKey, firstTime, { currency = 'USD' } = {}) {
   const p = WARMUP[rangeKey];
   if (!p || firstTime == null) return [];
+  if (currency === 'CAD' && isCoin(symbol)) {
+    const usd = await getWarmup(symbol, rangeKey, firstTime);
+    try {
+      await loadFx();
+      return convertBarsToCad(usd);
+    } catch {
+      return []; // never mix USD history into a CAD chart
+    }
+  }
   try {
     const data = await cached(`warmup:${symbol}:${rangeKey}`, 10 * 60_000, async () =>
       normalise(await getJson(chartUrl(symbol, p)), { intraday: /m$/.test(p.interval), interval: p.interval }),
@@ -196,7 +207,16 @@ export async function getWarmup(symbol, rangeKey, firstTime) {
   }
 }
 
-export async function getChart(symbol, rangeKey = '1d', { ttlMs = 4000 } = {}) {
+/**
+ * Chart + quote for a symbol. `currency: 'CAD'` converts a coin's USD data to Canadian dollars
+ * (see fx.js): the USD copy stays cached once and is converted on the way out.
+ */
+export async function getChart(symbol, rangeKey = '1d', { ttlMs = 4000, currency = 'USD' } = {}) {
+  if (currency === 'CAD' && isCoin(symbol)) {
+    const usd = await getChart(symbol, rangeKey, { ttlMs });
+    await loadFx();
+    return convertChartToCad(usd);
+  }
   const preset = RANGES[rangeKey] || RANGES['1d'];
   const url = chartUrl(symbol, preset);
   return cached(`chart:${symbol}:${rangeKey}`, ttlMs, async () => {
@@ -921,10 +941,12 @@ async function nasdaqSearch(query) {
  * Compact quotes for a list of symbols (the user's watchlist), incl. the extended-hours price.
  * Uses Yahoo's batch spark endpoint (20 symbols per call, no session needed), cached 5 s.
  */
-export async function getQuotes(symbols) {
+export async function getQuotes(symbols, { currency = 'USD' } = {}) {
   const list = [...new Set(symbols.map((s) => String(s).toUpperCase()))].filter(isValidSymbol).slice(0, 50);
   if (!list.length) return [];
-  return cached(`quotes:${list.join(',')}`, 5_000, async () => {
+  const cad = currency === 'CAD';
+  if (cad) await loadFx();
+  return cached(`quotes:${cad ? 'CAD:' : ''}${list.join(',')}`, 5_000, async () => {
     const prices = await extendedLastPrices(list);
     const now = Math.floor(Date.now() / 1000);
     return list.map((symbol) => {
@@ -933,7 +955,7 @@ export async function getQuotes(symbols) {
       // Last regular-session price vs previous close = today's change; a later trade = ext hours.
       const ext = p.lastTime > (p.refTime ?? 0) + 60 && now - p.lastTime < 6 * 3600 ? p.last : null;
       const prev = p.prevClose;
-      return {
+      const out = {
         symbol,
         ok: true,
         name: p.name,
@@ -944,6 +966,21 @@ export async function getQuotes(symbols) {
         extChangePct: ext != null && p.ref ? ((ext - p.ref) / p.ref) * 100 : null,
         type: p.type,
       };
+      if (cad && isCoin(symbol)) {
+        const rNow = currentRate();
+        if (!rNow) return { symbol, ok: false };
+        // The day's reference close is 00:00 UTC; convert it at that moment's rate so the
+        // percent is a real CAD change.
+        const rStart = rateAt(Math.floor(now / 86400) * 86400) ?? rNow;
+        out.price = p.ref * rNow;
+        out.prevClose = prev != null ? prev * rStart : null;
+        out.changePct = out.prevClose ? ((out.price - out.prevClose) / out.prevClose) * 100 : null;
+        out.extPrice = null; // coins have no extended hours
+        out.extChangePct = null;
+        out.name = String(p.name || '').replace(/\s+USD$/i, '');
+        out.currency = 'CAD';
+      }
+      return out;
     });
   });
 }

@@ -413,15 +413,18 @@ function newsAdjust(p, catalyst, quote, intraday) {
   };
 }
 
-export async function analyse(symbol) {
+export async function analyse(symbol, { currency = 'USD' } = {}) {
+  // Coins can be analysed in CAD: every price the signal quotes (levels, VWAP, trade plan) then
+  // matches the CAD chart. Stocks ignore the option.
+  const cur = currency === 'CAD' && /-USD$/.test(symbol) ? 'CAD' : 'USD';
   const [daily, analyst, intraday, d1] = await Promise.all([
-    getChart(symbol, '2y', { ttlMs: 60_000 }),
+    getChart(symbol, '2y', { ttlMs: 60_000, currency: cur }),
     getAnalyst(symbol),
-    intradaySignals(symbol).catch((e) => ({ available: false, reason: e.message })),
-    getChart(symbol, '1d').catch(() => null),
+    intradaySignals(symbol, { currency: cur }).catch((e) => ({ available: false, reason: e.message })),
+    getChart(symbol, '1d', { currency: cur }).catch(() => null),
   ]);
   const [align, catalyst] = await Promise.all([
-    alignmentFor(symbol, d1?.quote, d1?.bars).catch(() => null),
+    alignmentFor(symbol, d1?.quote, d1?.bars, { currency: cur }).catch(() => null),
     getCatalyst(symbol, d1?.quote?.name),
   ]);
   const bars = daily.bars;
@@ -446,7 +449,7 @@ export async function analyse(symbol) {
   const confidence = agreement >= 0.7 ? 'High' : agreement >= 0.45 ? 'Medium' : 'Low';
 
   // Historical hit rate for the technical score (analyst data has no history, so it's excluded).
-  const samples = buildSamples(symbol, liveBars, (h) => aggregate(technicalSignals(h.slice(-260)).signals));
+  const samples = buildSamples(cur === 'CAD' ? `${symbol}:CAD` : symbol, liveBars, (h) => aggregate(technicalSignals(h.slice(-260)).signals));
   const technicalScore = aggregate(tech.signals);
   const history = hitRate(samples, technicalScore);
 
@@ -466,6 +469,7 @@ export async function analyse(symbol) {
 
   return {
     symbol: daily.quote.symbol,
+    currency: cur,
     price,
     score,
     verdict: verdict.label,

@@ -13,7 +13,7 @@ import WatchlistPanel from './WatchlistPanel.jsx';
 import { useWatchlist } from './useWatchlist.js';
 import { useAnalysis } from './useAnalysis.js';
 import { useLiveFeed } from './useLiveFeed.js';
-import { fmtPrice, fmtChange, fmtPct, fmtVolume, fmtTime, isCrypto } from './format.js';
+import { fmtPrice, fmtChange, fmtPct, fmtVolume, fmtTime, isCrypto, displaySymbol, currencySign } from './format.js';
 
 const RANGES = [
   { key: '1d', label: '1D' },
@@ -90,10 +90,17 @@ export default function App() {
     document.documentElement.dataset.theme = d ? 'dark' : 'light';
     return d;
   });
-  const { quote, bars, warmup, resetSeq, status, error, loading, bus } = useLiveFeed(symbol, range);
+  // Currency view for the crypto tab (coins are quoted in USD; CAD converts at the live rate).
+  const [cadOn, setCadOn] = useState(() => localStorage.getItem('crypto.currency.v1') === 'CAD');
+  const currency = crypto && cadOn ? 'CAD' : 'USD';
+  const setCurrency = (c) => {
+    localStorage.setItem('crypto.currency.v1', c);
+    setCadOn(c === 'CAD');
+  };
+  const { quote, bars, warmup, resetSeq, status, error, loading, bus } = useLiveFeed(symbol, range, currency);
   // User's own watchlist (left panel), saved in the browser. First run starts from the quick picks.
   const watchlist = useWatchlist(M.seed, market);
-  const analysis = useAnalysis(symbol);
+  const analysis = useAnalysis(symbol, currency);
   const news = useNews(symbol);
   const recoRef = useRef(null);
   const newsRef = useRef(null);
@@ -131,6 +138,16 @@ export default function App() {
             </button>
           ))}
         </nav>
+        {crypto && (
+          <div className="seg cur-switch" role="group" aria-label="Currency">
+            <button className={currency === 'USD' ? 'is-on' : ''} onClick={() => setCurrency('USD')} title="US dollars, as quoted by the exchanges">
+              USD
+            </button>
+            <button className={currency === 'CAD' ? 'is-on' : ''} onClick={() => setCurrency('CAD')} title="Canadian dollars, converted at the live USD/CAD rate">
+              CAD
+            </button>
+          </div>
+        )}
         <SearchBox
           onSelect={pick}
           market={market}
@@ -146,21 +163,21 @@ export default function App() {
       <nav className="watchlist" aria-label="Quick picks">
         {M.picks.map((s) => (
           <button key={s} className={`chip${s === symbol ? ' is-on' : ''}`} onClick={() => setSymbol(s)}>
-            {crypto ? s.replace(/-USD$/, '').replace(/\d{4,}$/, '') : s}
+            {crypto ? displaySymbol(s) : s}
           </button>
         ))}
       </nav>
 
       <div className="layout">
       <div className="layout-left">
-        <WatchlistPanel watchlist={watchlist} current={symbol} onSelect={setSymbol} market={market} />
+        <WatchlistPanel watchlist={watchlist} current={symbol} onSelect={setSymbol} market={market} currency={currency} />
       </div>
       <div className="layout-main">
       <main className="card">
         <section className="quote">
           <div className="quote-id">
             <h1>
-              {symbol}
+              {displaySymbol(symbol)}
               <button
                 className={`star${watchlist.has(symbol) ? ' is-on' : ''}`}
                 onClick={() => (watchlist.has(symbol) ? watchlist.remove(symbol) : watchlist.add(symbol))}
@@ -271,7 +288,7 @@ export default function App() {
         {quote && !loading && (
           <dl className="stats">
             <Stat label="52-wk range" value={`${fmtPrice(quote.fiftyTwoWeekLow)} – ${fmtPrice(quote.fiftyTwoWeekHigh)}`} />
-            <Stat label="Volume" value={fmtVolume(quote.volume)} />
+            <Stat label={crypto ? '24h volume' : 'Volume'} value={`${crypto ? currencySign(currency) : ''}${fmtVolume(quote.volume)}`} />
             <Stat label="Last trade" value={fmtTime(quote.marketTime, quote.timezone)} />
           </dl>
         )}
@@ -283,7 +300,7 @@ export default function App() {
       </div>
 
       <div className="layout-side">
-        <TopMovers current={symbol} onSelect={setSymbol} market={market} />
+        <TopMovers current={symbol} onSelect={setSymbol} market={market} currency={currency} />
         <LiveNews
           symbols={[symbol, ...watchlist.list, ...M.picks].filter((s, i, a) => a.indexOf(s) === i).slice(0, 15)}
           current={symbol}

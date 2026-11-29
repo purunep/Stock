@@ -4,6 +4,8 @@
 // `all_cryptocurrencies_us` screener (about 8,000 coins; the first 250 by market cap are
 // returned) with 24 h change, volume and average volume, and Yahoo's search.
 
+import { loadFx, currentRate } from './fx.js';
+
 const BASE = 'https://query2.finance.yahoo.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
 
@@ -52,7 +54,28 @@ const looksJunk = (q) => {
  * Top crypto gainers: the biggest 24 h gains among real coins trading on unusually high volume.
  * "24 h" follows Yahoo's own convention: change since 00:00 UTC, the crypto day boundary.
  */
-export async function getCryptoMovers(limit = 3) {
+export async function getCryptoMovers(limit = 3, { currency = 'USD' } = {}) {
+  if (currency === 'CAD') {
+    // Rank on the USD data (the filters and the % change are currency-independent, apart from
+    // the small FX move over the day), then show prices and volumes in CAD.
+    const base = await getCryptoMovers(limit);
+    await loadFx();
+    const r = currentRate();
+    if (!r) return base;
+    return {
+      ...base,
+      currency: 'CAD',
+      fxRate: r,
+      movers: base.movers.map((m) => ({
+        ...m,
+        price: m.price * r,
+        change: m.change != null ? m.change * r : m.change,
+        volume: m.volume * r,
+        avgVolume: m.avgVolume * r,
+        marketCap: m.marketCap * r,
+      })),
+    };
+  }
   return cached(`crypto:movers:${limit}`, 8_000, async () => {
     const rows = (await directory())
       .filter((q) => /-USD$/.test(q.symbol) && !looksJunk(q))

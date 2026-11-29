@@ -1,21 +1,22 @@
 import { useEffect, useState } from 'react';
 import SearchBox from './SearchBox.jsx';
-import { fmtPrice, fmtPct } from './format.js';
+import { fmtPrice, fmtPct, displaySymbol } from './format.js';
 
 const REFRESH_MS = 10_000;
 
 /** Live quotes for the watchlist symbols (one batched request). */
-function useQuotes(symbols) {
+function useQuotes(symbols, currency = 'USD') {
   const [quotes, setQuotes] = useState({});
   const key = symbols.join(',');
   useEffect(() => {
     if (!symbols.length) return setQuotes({});
+    setQuotes({}); // a currency switch must not show the old currency's prices under the new label
     let alive = true;
     let timer;
     const load = async () => {
       try {
         if (document.visibilityState === 'visible' || !Object.keys(quotes).length) {
-          const r = await fetch(`/api/quotes?symbols=${encodeURIComponent(key)}`);
+          const r = await fetch(`/api/quotes?symbols=${encodeURIComponent(key)}${currency === 'CAD' ? '&currency=CAD' : ''}`);
           const a = await r.json();
           if (alive && Array.isArray(a)) setQuotes(Object.fromEntries(a.map((q) => [q.symbol, q])));
         }
@@ -30,7 +31,7 @@ function useQuotes(symbols) {
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, currency]);
   return quotes;
 }
 
@@ -38,9 +39,9 @@ function useQuotes(symbols) {
  * Left-hand watchlist: add symbols (with company-name search), click one to load it,
  * reorder or remove. Saved in the browser (see useWatchlist).
  */
-export default function WatchlistPanel({ watchlist, current, onSelect, market = 'stocks' }) {
+export default function WatchlistPanel({ watchlist, current, onSelect, market = 'stocks', currency = 'USD' }) {
   const { list, add, remove, move, max } = watchlist;
-  const quotes = useQuotes(list);
+  const quotes = useQuotes(list, currency);
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -100,7 +101,7 @@ export default function WatchlistPanel({ watchlist, current, onSelect, market = 
               <li key={s} className={s === current ? 'is-on' : ''}>
                 <button className="wl-row" onClick={() => onSelect(s)} title={q?.name ? `${s} · ${q.name}` : `Open ${s}`} aria-current={s === current ? 'true' : undefined}>
                   <span className="wl-id">
-                    <span className="wl-sym">{market === 'crypto' ? s.replace(/-USD$/, '') : s}</span>
+                    <span className="wl-sym">{market === 'crypto' ? displaySymbol(s) : s}</span>
                     <span className="wl-name">{q?.ok === false ? 'No data' : q?.name || ' '}</span>
                   </span>
                   <span className="wl-px">

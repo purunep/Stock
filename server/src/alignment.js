@@ -35,11 +35,11 @@ function trendOf(bars) {
   return { trend, ema20: f, ema50: s, spreadPct: Math.round(spread * 100) / 100, detail: where };
 }
 
-async function timeframeTrends(symbol, liveBars1d) {
+async function timeframeTrends(symbol, liveBars1d, currency = 'USD') {
   return Promise.all(
     TIMEFRAMES.map(async (tf) => {
       try {
-        const bars = tf.range === '1d' && liveBars1d ? liveBars1d : (await getChart(symbol, tf.range, { ttlMs: 60_000 })).bars;
+        const bars = tf.range === '1d' && liveBars1d ? liveBars1d : (await getChart(symbol, tf.range, { ttlMs: 60_000, currency })).bars;
         return { key: tf.key, label: tf.label, note: tf.note, ...trendOf(bars) };
       } catch (e) {
         return { key: tf.key, label: tf.label, note: tf.note, trend: 'unknown', detail: e.message };
@@ -59,11 +59,11 @@ function sessionVwap(bars, session) {
   return v ? pv / v : null;
 }
 
-async function marketCheck(MKT = MARKET) {
+async function marketCheck(MKT = MARKET, currency = 'USD') {
   const [d1, d5, dy] = await Promise.all([
-    getChart(MKT, '1d'),
-    getChart(MKT, '5d', { ttlMs: 60_000 }),
-    getChart(MKT, '2y', { ttlMs: 60_000 }),
+    getChart(MKT, '1d', { currency }),
+    getChart(MKT, '5d', { ttlMs: 60_000, currency }),
+    getChart(MKT, '2y', { ttlMs: 60_000, currency }),
   ]);
   const q = d1.quote;
   const vwap = sessionVwap(d1.bars, q.session);
@@ -93,10 +93,10 @@ async function marketCheck(MKT = MARKET) {
  * @param quote    its 1d quote (for today's % change)
  * @param bars1d   its 1d bars (already fetched by the intraday analysis)
  */
-export async function alignmentFor(symbol, quote, bars1d) {
+export async function alignmentFor(symbol, quote, bars1d, { currency = 'USD' } = {}) {
   const [timeframes, market] = await Promise.all([
-    timeframeTrends(symbol, bars1d),
-    marketCheck(benchmarkFor(symbol)).catch(() => null),
+    timeframeTrends(symbol, bars1d, currency),
+    marketCheck(benchmarkFor(symbol), currency).catch(() => null),
   ]);
   const known = timeframes.filter((t) => t.trend !== 'unknown');
   const up = known.filter((t) => t.trend === 'up').length;

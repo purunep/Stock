@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { displaySymbol } from './format.js';
 
 const REFRESH_MS = 5_000; // the server's news poller runs every 5 s; requests read its pool
 const SHOW = 3;
@@ -117,7 +118,7 @@ export default function LiveNews({ symbols, current, onSelect, market = 'stocks'
                     onClick={() => onSelect(s)}
                     title={`Open ${s}`}
                   >
-                    {s}
+                    {displaySymbol(s)}
                   </button>
                 ))}
                 {n.mover && <span className="ln-flag">Top gainer</span>}

@@ -12,6 +12,7 @@
 // last, high and low price, so no high/low is lost when many trades arrive in a burst.
 
 import WebSocket from 'ws';
+import { convertTickToCad, currentRate } from './fx.js';
 
 const FLUSH_MS = 100;
 const LINGER_MS = 20_000; // keep an upstream subscription this long after the last viewer leaves
@@ -246,10 +247,14 @@ export class TickHub {
     this.flushTimer.unref?.();
   }
 
-  /** Start sending live trades for `symbol` to this browser connection. */
-  watch(ws, symbol) {
+  /**
+   * Start sending live trades for `symbol` to this browser connection. `currency: 'CAD'`
+   * converts a coin's trades to Canadian dollars at the current USD/CAD rate as they go out.
+   */
+  watch(ws, symbol, { currency = 'USD' } = {}) {
     this.unwatch(ws);
     ws.tickSymbol = symbol;
+    ws.tickCurrency = currency === 'CAD' && /-USD$/.test(symbol) ? 'CAD' : 'USD';
     let set = this.viewers.get(symbol);
     if (!set) this.viewers.set(symbol, (set = new Set()));
     set.add(ws);
@@ -312,7 +317,16 @@ export class TickHub {
     if (!this.pending.size) return;
     for (const [symbol, b] of this.pending) {
       const msg = { type: 'px', symbol, ...b };
-      for (const ws of this.viewers.get(symbol) || []) this.sendTo(ws, msg);
+      let cadMsg; // converted once per batch, shared by every CAD viewer
+      for (const ws of this.viewers.get(symbol) || []) {
+        if (ws.tickCurrency === 'CAD') {
+          cadMsg ??= convertTickToCad(msg, currentRate()) ?? null;
+          // No rate yet: send nothing rather than USD prices into a CAD chart.
+          if (cadMsg) this.sendTo(ws, { ...cadMsg, currency: 'CAD' });
+        } else {
+          this.sendTo(ws, msg);
+        }
+      }
     }
     this.pending.clear();
   }

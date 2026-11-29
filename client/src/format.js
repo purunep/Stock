@@ -47,3 +47,9 @@ export function fmtTime(sec, timeZone, withTime = true) {
 
 /** Short market label for a symbol: crypto pairs end in -USD. */
 export const isCrypto = (symbol) => /-USD$/i.test(String(symbol || ''));
+
+/** What to show for a symbol: coins read "BTC" (their internal USD pair name is an implementation detail). */
+export const displaySymbol = (symbol) => (isCrypto(symbol) ? String(symbol).replace(/-USD$/i, '').replace(/\d{4,}$/, '') : symbol);
+
+/** "C$" for Canadian dollars, "$" for US dollars, nothing for other currencies. */
+export const currencySign = (cur) => (cur === 'CAD' ? 'C$' : cur === 'USD' ? '$' : '');

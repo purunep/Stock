@@ -51,8 +51,11 @@ function relativeVolume(todayBars, bars5m, offset, sessionStart, now) {
   return todayVol / (prior.reduce((a, b) => a + b, 0) / prior.length);
 }
 
-export async function intradaySignals(symbol) {
-  const [d1, d5] = await Promise.all([getChart(symbol, '1d'), getChart(symbol, '5d', { ttlMs: 60_000 }).catch(() => null)]);
+export async function intradaySignals(symbol, { currency = 'USD' } = {}) {
+  const [d1, d5] = await Promise.all([
+    getChart(symbol, '1d', { currency }),
+    getChart(symbol, '5d', { ttlMs: 60_000, currency }).catch(() => null),
+  ]);
   const q = d1.quote;
   const sess = q.session;
   if (!sess) return { available: false, reason: 'No trading-session data for this symbol.' };

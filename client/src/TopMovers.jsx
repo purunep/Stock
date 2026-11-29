@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fmtPrice, fmtPct, fmtVolume } from './format.js';
+import { fmtPrice, fmtPct, fmtVolume, currencySign, displaySymbol } from './format.js';
 
 // The server re-prices the leaders every 2 s in pre-market / after hours (when moves are fast
 // and thin), and every 30 s in the regular session. Poll to match.
@@ -34,7 +34,7 @@ const MODE = {
 };
 
 /** Right rail: top 3 gainers on high volume for whichever session is on now. */
-export default function TopMovers({ current, onSelect, market = 'stocks' }) {
+export default function TopMovers({ current, onSelect, market = 'stocks', currency = 'USD' }) {
   const [state, setState] = useState({ data: null, error: null });
   const crypto = market === 'crypto';
 
@@ -48,7 +48,7 @@ export default function TopMovers({ current, onSelect, market = 'stocks' }) {
       try {
         // Always load once; after that, skip polling while the tab is hidden.
         if (!loaded || document.visibilityState === 'visible') {
-          const res = await fetch(`/api/movers${crypto ? '?market=crypto' : ''}`);
+          const res = await fetch(`/api/movers${crypto ? `?market=crypto${currency === 'CAD' ? '&currency=CAD' : ''}` : ''}`);
           const json = await res.json();
           if (!res.ok) throw new Error(json.error || 'Failed to load movers');
           mode = json.mode || 'regular';
@@ -77,12 +77,12 @@ export default function TopMovers({ current, onSelect, market = 'stocks' }) {
       document.removeEventListener('visibilitychange', onVisible);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [crypto]);
+  }, [crypto, currency]);
 
   const { data, error } = state;
   const movers = data?.movers || [];
   // Ignore a stale list from the other market that arrives right after a tab switch.
-  const stale = data && (data.mode === 'crypto') !== crypto;
+  const stale = data && ((data.mode === 'crypto') !== crypto || (crypto && (data.currency === 'CAD') !== (currency === 'CAD')));
   const mode = crypto ? 'crypto' : MODE[data?.mode] && data.mode !== 'crypto' ? data.mode : 'regular';
   const m = MODE[mode];
   const extended = mode === 'pre' || mode === 'post';
@@ -130,7 +130,7 @@ export default function TopMovers({ current, onSelect, market = 'stocks' }) {
               <span className="mover-rank">{i + 1}</span>
               <span className="mover-id">
                 <span className="mover-sym">
-                  {x.symbol}
+                  {crypto ? displaySymbol(x.symbol) : x.symbol}
                   {x.smallCap && (
                     <span className="tag-risk" title={`Market cap ${fmtVolume(x.marketCap)}: small caps are more volatile and easier to move`}>
                       Small cap
@@ -153,7 +153,7 @@ export default function TopMovers({ current, onSelect, market = 'stocks' }) {
                 </span>
                 <span className="mover-price">{fmtPrice(x.price)}</span>
               </span>
-              {extended ? <ExtVolume x={x} mode={mode} /> : <RegVolume x={x} crypto={crypto} />}
+              {extended ? <ExtVolume x={x} mode={mode} /> : <RegVolume x={x} crypto={crypto} currency={currency} />}
             </button>
           </li>
         ))}
@@ -190,11 +190,11 @@ export default function TopMovers({ current, onSelect, market = 'stocks' }) {
 }
 
 /** Regular session: today's volume vs the 3-month average. */
-function RegVolume({ x, crypto = false }) {
+function RegVolume({ x, crypto = false, currency = 'USD' }) {
   return (
     <span className="mover-vol">
       <span title={crypto ? 'Traded value over the last 24 hours' : undefined}>
-        Vol <strong>{crypto ? '$' : ''}{fmtVolume(x.volume)}</strong>
+        Vol <strong>{crypto ? currencySign(currency) : ''}{fmtVolume(x.volume)}</strong>
       </span>
       <span className="rvol" title={crypto ? "Last 24 hours' volume vs. the 3-month daily average" : "Today's volume vs. the 3-month average"}>
         <strong>{x.rvol.toFixed(1)}×</strong> avg

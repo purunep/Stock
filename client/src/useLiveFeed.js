@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createTickBus } from './liveCandle.js';
 
 const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
-const feedKey = (symbol, range) => `${symbol.toUpperCase()}:${range}`;
+// A CAD view of a coin is a different feed from its USD view (different prices), so the key says so.
+const feedKey = (symbol, range, currency = 'USD') => `${symbol.toUpperCase()}:${range}${currency === 'CAD' ? ':CAD' : ''}`;
 
 /** Merge incoming bars into an existing time-sorted array (replace same time, append newer). */
 function mergeBars(prev, incoming) {
@@ -29,7 +30,7 @@ function mergeBars(prev, incoming) {
  *   snapshot for the requested feed arrives (the chart keeps the old frame meanwhile).
  * - `resetSeq` increments on every snapshot so the chart re-seeds with setData().
  */
-export function useLiveFeed(symbol, range) {
+export function useLiveFeed(symbol, range, currency = 'USD') {
   // Real-time trades bypass React state (they arrive up to ~10x/s); the chart and the price
   // header subscribe to this bus directly. One bus per page.
   const [bus] = useState(createTickBus);
@@ -43,10 +44,10 @@ export function useLiveFeed(symbol, range) {
     error: null,
   });
   const wsRef = useRef(null);
-  const wantKeyRef = useRef(feedKey(symbol, range));
-  const subRef = useRef({ symbol, range });
-  subRef.current = { symbol, range };
-  wantKeyRef.current = feedKey(symbol, range);
+  const wantKeyRef = useRef(feedKey(symbol, range, currency));
+  const subRef = useRef({ symbol, range, currency });
+  subRef.current = { symbol, range, currency };
+  wantKeyRef.current = feedKey(symbol, range, currency);
 
   // One socket for the lifetime of the component, with auto-reconnect.
   useEffect(() => {
@@ -61,15 +62,17 @@ export function useLiveFeed(symbol, range) {
       ws.onopen = () => {
         retry = 0;
         setState((s) => ({ ...s, status: 'live' }));
-        const { symbol: sym, range: rng } = subRef.current;
-        if (sym) ws.send(JSON.stringify({ type: 'subscribe', symbol: sym, range: rng }));
+        const { symbol: sym, range: rng, currency: cur } = subRef.current;
+        if (sym) ws.send(JSON.stringify({ type: 'subscribe', symbol: sym, range: rng, currency: cur }));
       };
 
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.type === 'px') {
           // Live trades for the symbol on screen; drop stragglers from the previous one.
-          if (msg.symbol === subRef.current.symbol.toUpperCase()) bus.emit(msg);
+          // ...and only in the currency being shown (the server tags CAD trades).
+          const wantCad = subRef.current.currency === 'CAD' && /-USD$/i.test(subRef.current.symbol);
+          if (msg.symbol === subRef.current.symbol.toUpperCase() && (msg.currency === 'CAD') === wantCad) bus.emit(msg);
           return;
         }
         if (msg.key && msg.key !== wantKeyRef.current) return; // late message from a previous feed
@@ -109,15 +112,18 @@ export function useLiveFeed(symbol, range) {
     };
   }, []);
 
-  // (Re)subscribe whenever symbol or range changes.
+  // (Re)subscribe whenever symbol, range or currency changes.
   useEffect(() => {
-    if (bus.symbol !== symbol.toUpperCase()) bus.reset(symbol.toUpperCase());
+    // The tick bus is keyed by symbol AND currency: a currency switch must drop the old
+    // currency's trades, or CAD candles would receive USD prices for a moment.
+    const busKey = `${symbol.toUpperCase()}${currency === 'CAD' ? ':CAD' : ''}`;
+    if (bus.symbol !== busKey) bus.reset(busKey);
     setState((s) => ({ ...s, error: null }));
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN && symbol) {
-      ws.send(JSON.stringify({ type: 'subscribe', symbol, range }));
+      ws.send(JSON.stringify({ type: 'subscribe', symbol, range, currency }));
     }
-  }, [symbol, range]);
+  }, [symbol, range, currency]);
 
-  return { ...state, bus, loading: state.loadedKey !== feedKey(symbol, range) };
+  return { ...state, bus, loading: state.loadedKey !== feedKey(symbol, range, currency) };
 }
