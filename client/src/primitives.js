@@ -253,28 +253,27 @@ export class SupportResistance {
         ctx.restore();
         const yMid = top + h / 2;
         const letter = z.role === 'resistance' ? 'R' : z.role === 'support' ? 'S' : '';
-        if (letter) {
-          // Watermark: a large, faint letter that names the band (R or S)
-          ctx.save();
-          ctx.font = '700 ' + Math.round(Math.min(30, Math.max(16, h * 1.1))) + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
-          ctx.fillStyle = color;
-          ctx.globalAlpha = 0.3;
-          ctx.textBaseline = 'middle';
-          ctx.fillText(letter, 8, yMid + 1);
-          ctx.restore();
-        }
-        // Small chip: how many times price turned here (⇄ = acted as both)
+        // Labels live in the empty strip to the right of the last candle (the chart reserves it),
+        // so they never sit on top of the candles. Right-aligned, just left of the volume profile.
+        const right = mediaSize.width - 6;
         ctx.save();
         ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
         ctx.textBaseline = 'middle';
-        const cap = `${z.touches}×${z.flipped ? ' ⇄' : ''}`;
+        const dist = z.distancePct != null && z.role !== 'at' ? (z.distancePct > 0 ? '+' : '') + z.distancePct.toFixed(1) + '%' : '';
+        // Narrow charts (phones) have a thin strip: keep only the letter and the distance there.
+        const compact = mediaSize.width < 500;
+        const cap = compact
+          ? (letter || 'Z') + (dist ? ' ' + dist : '')
+          : (letter || 'Zone') + ' ' + z.touches + '×' + (z.flipped ? ' ⇄' : '') + (dist ? ' ' + dist : '');
         const cw = ctx.measureText(cap).width + 10;
         ctx.fillStyle = color;
-        ctx.globalAlpha = 0.85;
-        ctx.fillRect(34, yMid - 8, cw, 16);
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(right - cw, yMid - 8, cw, 16);
         ctx.restore();
         ctx.fillStyle = '#fff';
-        ctx.fillText(cap, 39, yMid + 0.5);
+        ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(cap, right - cw + 5, yMid + 0.5);
       }
     });
   }
@@ -310,6 +309,13 @@ export class LineTag {
     if (color) this._color = color;
     this._requestUpdate?.();
   }
+  /** Which column to draw in, 0 = rightmost. Tags that would overlap vertically take separate columns. */
+  setSlot(n) {
+    if (this._slot !== n) {
+      this._slot = n;
+      this._requestUpdate?.();
+    }
+  }
   _draw(target) {
     const s = this._series;
     if (!s || this._value == null) return;
@@ -321,7 +327,7 @@ export class LineTag {
       ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
       ctx.textBaseline = 'middle';
       const w = ctx.measureText(this._label).width + 10;
-      const x = mediaSize.width - w - 62; // clear of the price axis labels
+      const x = mediaSize.width - w - 6 - (this._slot || 0) * (w + 4); // right-aligned; slot shifts it left of its neighbour
       ctx.globalAlpha = 0.92;
       ctx.fillStyle = this._color;
       ctx.fillRect(x, y - 8, w, 16);

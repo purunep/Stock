@@ -56,7 +56,9 @@ function themeOptions() {
       horzLines: { color: cssVar('--grid') },
     },
     rightPriceScale: { borderColor: cssVar('--axis') },
-    timeScale: { borderColor: cssVar('--axis') },
+    // An empty strip to the right of the newest candle: the line names, zone chips and distance
+    // labels are drawn there, so they never cover the candles.
+    timeScale: { borderColor: cssVar('--axis'), rightOffsetPixels: 150 },
     crosshair: {
       mode: CrosshairMode.Magnet,
       vertLine: { color: cssVar('--text-muted'), width: 1, style: LineStyle.Solid, labelBackgroundColor: cssVar('--text-secondary') },
@@ -170,6 +172,16 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     });
     chartRef.current = chart;
 
+    // The empty label strip scales with the chart: about 18% of its width, between 56 and 150 px,
+    // so on a phone it doesn't squeeze the candles.
+    const sizeStrip = () => {
+      const w = containerRef.current?.clientWidth || 0;
+      if (w) chart.timeScale().applyOptions({ rightOffsetPixels: Math.round(Math.min(150, Math.max(56, w * 0.18))) });
+    };
+    sizeStrip();
+    const ro = typeof ResizeObserver !== 'undefined' && containerRef.current ? new ResizeObserver(sizeStrip) : null;
+    ro?.observe(containerRef.current);
+
     const vol = chart.addSeries(HistogramSeries, {
       priceScaleId: 'vol',
       priceFormat: { type: 'volume' },
@@ -191,6 +203,7 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     chart.panes()[0]?.setStretchFactor(1);
 
     return () => {
+      ro?.disconnect();
       chart.remove();
       chartRef.current = null;
     };
@@ -449,16 +462,23 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     zonesRef.current?.setPlan(on ? plan : null, { reward: cssVar('--zone-reward'), risk: cssVar('--zone-risk') }, dataRange);
     if (!on) return;
     const short = plan.bias === 'short';
+    // Distance from where the price is now, in %, so a trader sees how far the stop and target are.
+    const ref = quote?.extPrice ?? quote?.price ?? plan.reference;
+    const away = (p) => {
+      if (!ref) return '';
+      const d = ((p - ref) / ref) * 100;
+      return ' ' + (d >= 0 ? '+' : '') + d.toFixed(1) + '%';
+    };
     const mk = (p, title, color, style) =>
       price.createPriceLine({ price: p, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title });
     planLinesRef.current = [
       mk(plan.entry, plan.bias === 'neutral' ? 'Buy below' : short ? 'Sell near' : 'Entry', cssVar('--text-primary'), LineStyle.Solid),
-      mk(plan.target, 'Target', cssVar(short ? '--down' : '--up'), LineStyle.Dashed),
-      mk(plan.stop, 'Stop', cssVar(short ? '--up' : '--down'), LineStyle.Dashed),
+      mk(plan.target, 'Target' + away(plan.target), cssVar(short ? '--down' : '--up'), LineStyle.Dashed),
+      mk(plan.stop, 'Stop' + away(plan.stop), cssVar(short ? '--up' : '--down'), LineStyle.Dashed),
     ];
     // Range only needs refreshing when the visible data changes meaningfully (new snapshot).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan?.entry, plan?.target, plan?.stop, plan?.bias, layers.levels, chartType, dark, resetSeq, bars.length > 0]);
+  }, [plan?.entry, plan?.target, plan?.stop, plan?.bias, layers.levels, chartType, dark, resetSeq, bars.length > 0, Math.round((quote?.extPrice ?? quote?.price ?? 0) * 100)]);
 
   // Support / resistance zones (from the daily chart, so they read the same on every range).
   // Only the nearest few are drawn, and any too far from the visible prices are left off.
@@ -486,9 +506,9 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
         color: cssVar(st.color),
         lineWidth: st.lineWidth,
         lineStyle: st.lineStyle,
-        title: o.label, // direct label on the price axis
+        title: '', // the name is drawn on the line itself (LineTag), not stacked on the price axis
         priceLineVisible: false,
-        lastValueVisible: true,
+        lastValueVisible: false,
         crosshairMarkerVisible: false,
         lineType: 0,
       });
@@ -535,6 +555,15 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
       const arr = on ? lines[o.key] : null;
       tagsRef.current[o.key]?.setValue(arr?.length ? arr[arr.length - 1].value : null);
     }
+    // Lines whose latest values are close (within 0.35% of the price) would draw their names on top
+    // of each other: give each its own column, right to left, in a fixed order.
+    const live = OVERLAYS.map((o) => ({ key: o.key, v: tagsRef.current[o.key]?._value })).filter((x) => x.v != null).sort((a, b) => b.v - a.v);
+    let col = 0;
+    live.forEach((x, i) => {
+      const prev = live[i - 1];
+      col = prev && Math.abs(prev.v - x.v) / x.v < 0.0035 ? col + 1 : 0;
+      tagsRef.current[x.key]?.setSlot(col);
+    });
   }, [lines, show, dimmed, dark, intraday, chartType]);
 
   // Previous-close reference line on the intraday view.
@@ -771,14 +800,15 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
           {isSpike ? 'Spike bar' : spikeCount + ' spike' + (spikeCount === 1 ? '' : 's')}
         </span>
 
-        {bias && (
-          <span className={'ov-bias ov-bias-' + bias.kind} title={bias.detail}>
-            {bias.label}
-          </span>
-        )}
-        {srRead && (
-          <span className={'ov-bias ov-bias-' + srRead.kind} title={srRead.detail}>
-            {srRead.label}
+        {/* One chip for both reads (the lines, then the zones): both answer "where is price against my levels?" */}
+        {(bias || srRead) && (
+          <span
+            className={'ov-bias ov-bias-' + (bias ? bias.kind : srRead.kind)}
+            title={[bias && bias.detail, srRead && srRead.detail].filter(Boolean).join(' | ')}
+          >
+            {bias && <span>{bias.label}</span>}
+            {bias && srRead && <span className="ov-bias-sep" aria-hidden="true"> · </span>}
+            {srRead && <span>{srRead.label}</span>}
           </span>
         )}
       </div>

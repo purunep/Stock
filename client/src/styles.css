@@ -773,3 +773,6 @@ a.ln-head:hover { text-decoration: underline; }
 .tbar-banner-x { position: absolute; right: 6px; top: 4px; border: 0; background: transparent; font-size: 18px; line-height: 1; color: var(--text-secondary); padding: 2px 6px; }
 .tbar-banner-x:hover { color: var(--text-primary); }
 @media (max-width: 720px) { .tbar-alert { margin-left: 0; } }
+
+.ov-bias { display: inline-flex; flex-wrap: wrap; align-items: center; row-gap: 2px; }
+.ov-bias-sep { opacity: 0.5; white-space: pre; }
