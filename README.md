@@ -22,6 +22,8 @@ React + Node app for live price charts of any stock, ETF, index or crypto, with 
 - **Top gainers on high volume.** The right-hand rail lists the 3 liquid US stocks with the biggest gain today that are trading well above their normal volume. Click a row to open it, or the **+** beside it to add it to your watchlist.
 - Light and dark themes. The chosen symbol is kept in the URL (`?symbol=NVDA`).
 
+**Usage counter.** The page loads [GoatCounter](https://www.goatcounter.com) (site `stock`), a privacy-friendly counter that sets no cookies and needs no consent banner. It records page views, the page address, the referring site, the browser type and the country. It does not record which stocks you look at, and it skips visits from `localhost`. The statistics are viewed at `https://stock.goatcounter.com`.
+
 Data comes from Yahoo Finance's public endpoints, so no API key is needed. Some exchanges' quotes may be delayed.
 
 ## Run it
