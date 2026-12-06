@@ -279,3 +279,56 @@ export class SupportResistance {
     });
   }
 }
+
+/* --------------------------------------------------------------------------------------
+ * Line tag: a small coloured label ("EMA 90", "SMA 200", ...) placed at the right-hand end of
+ * an indicator line, so each line can be told apart without reading the legend. Drawn on the
+ * canvas, so it follows zoom and scroll.
+ * ------------------------------------------------------------------------------------ */
+export class LineTag {
+  constructor(label, color) {
+    this._label = label;
+    this._color = color;
+    this._value = null; // latest value of the line (price units)
+    this._series = null;
+    this._requestUpdate = null;
+    const renderer = { draw: (target) => this._draw(target) };
+    this._views = [{ zOrder: () => 'top', renderer: () => renderer }];
+  }
+  attached({ series, requestUpdate }) {
+    this._series = series;
+    this._requestUpdate = requestUpdate;
+  }
+  detached() {
+    this._series = null;
+  }
+  paneViews() {
+    return this._views;
+  }
+  setValue(value, color) {
+    this._value = value;
+    if (color) this._color = color;
+    this._requestUpdate?.();
+  }
+  _draw(target) {
+    const s = this._series;
+    if (!s || this._value == null) return;
+    const y = s.priceToCoordinate(this._value);
+    if (y == null) return;
+    target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+      if (y < 0 || y > mediaSize.height) return; // off-screen
+      ctx.save();
+      ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(this._label).width + 10;
+      const x = mediaSize.width - w - 62; // clear of the price axis labels
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = this._color;
+      ctx.fillRect(x, y - 8, w, 16);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#fff';
+      ctx.fillText(this._label, x + 5, y + 0.5);
+      ctx.restore();
+    });
+  }
+}

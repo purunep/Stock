@@ -10,7 +10,7 @@ import {
 } from 'lightweight-charts';
 import { fmtPrice, fmtVolume, fmtTime, priceDigits } from './format.js';
 import { emaLine, smaLine, vwapLine, obvLine, volumeSpikes, OVERLAYS } from './overlays.js';
-import { TradeZones, VolumeProfile, SessionShade, SupportResistance, buildProfile } from './primitives.js';
+import { TradeZones, VolumeProfile, SessionShade, SupportResistance, LineTag, buildProfile } from './primitives.js';
 import { LiveCandle, BAR_SECONDS } from './liveCandle.js';
 
 // Optional chart layers (toggled from the legend, remembered across visits).
@@ -101,6 +101,7 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
   const zonesRef = useRef(null);
   const profileRef = useRef(null);
   const srRef = useRef(null);
+  const tagsRef = useRef({}); // overlay key -> LineTag
   const shadeRef = useRef(null);
   const planLinesRef = useRef([]);
   const obvRef = useRef(null);
@@ -493,6 +494,14 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
       });
     }
     overlayRefs.current = made;
+    // One coloured tag per line, so each line can be identified on the chart itself.
+    const tags = {};
+    for (const o of OVERLAYS) {
+      const tag = new LineTag(o.label, cssVar(OVERLAY_STYLE[o.key].color));
+      made[o.key].attachPrimitive(tag);
+      tags[o.key] = tag;
+    }
+    tagsRef.current = tags;
     return () => {
       for (const s of Object.values(made)) {
         try {
@@ -500,6 +509,7 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
         } catch {}
       }
       overlayRefs.current = {};
+      tagsRef.current = {};
     };
     // Re-created after the price series (declared above) so the lines draw on top of the candles.
   }, [dark, chartType]);
@@ -522,6 +532,8 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
       const on = show[o.key] && available.some((a) => a.key === o.key);
       s.applyOptions({ visible: on });
       s.setData(on ? lines[o.key] || [] : []);
+      const arr = on ? lines[o.key] : null;
+      tagsRef.current[o.key]?.setValue(arr?.length ? arr[arr.length - 1].value : null);
     }
   }, [lines, show, dimmed, dark, intraday, chartType]);
 
