@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { fmtPrice, fmtPct } from './format.js';
 import AlignmentBar from './AlignmentBar.jsx';
 import { askNotifications, chime } from './alerts.js';
+import SizeCalc from './SizeCalc.jsx';
+import PriceAlertPanel from './PriceAlertPanel.jsx';
 
 const SESSION_LABEL = { regular: 'Live', pre: 'Pre-market', post: 'After-hours', closed: 'Closing' };
 const ARROW = { 'strong-buy': '▲▲', buy: '▲', hold: '■', sell: '▼', 'strong-sell': '▼▼' };
@@ -13,8 +15,9 @@ const TREND_ARROW = { up: '▲', down: '▼', mixed: '▬', flat: '▬', unknown
  * trend/market/checks strip opens under it on demand, and the long breakdown lives in the tabs
  * below the chart.
  */
-export default function TradeBar({ analysis, livePrice, onDetails, alertOn, onToggleAlert, alertHold, onToggleHold, alert, onDismissAlert }) {
+export default function TradeBar({ analysis, livePrice, onDetails, alertOn, onToggleAlert, alertHold, onToggleHold, alert, onDismissAlert, priceAlerts, fractional, unit, currencyLabel }) {
   const [open, setOpen] = useState(false);
+  const [tool, setTool] = useState(null); // 'size' | 'alerts' | null
   const { data, loading, error } = analysis;
   if (error && !data) return <div className="tbar tbar-empty">Signal unavailable</div>;
   if (!data) return <div className="tbar tbar-empty">{loading ? 'Analysing…' : ' '}</div>;
@@ -37,6 +40,13 @@ export default function TradeBar({ analysis, livePrice, onDetails, alertOn, onTo
           <span>{alert.text}</span>
           <span className="tbar-banner-note">Not a trade instruction. Check the trend and the risk first.</span>
           <button className="tbar-banner-x" onClick={onDismissAlert} aria-label="Dismiss alert">×</button>
+        </div>
+      )}
+      {priceAlerts?.hit && (
+        <div className={`tbar-banner tbar-banner-${priceAlerts.hit.dir === 'above' ? 'buy' : 'sell'}`} role="status" aria-live="polite">
+          <strong>Price alert</strong>
+          <span>{priceAlerts.hit.text}</span>
+          <button className="tbar-banner-x" onClick={priceAlerts.dismiss} aria-label="Dismiss price alert">×</button>
         </div>
       )}
       <div className="tbar-main">
@@ -105,10 +115,29 @@ export default function TradeBar({ analysis, livePrice, onDetails, alertOn, onTo
           {data.earnings?.soon && <span className="sig-warn"> · earnings in {Math.max(0, data.earnings.daysAway)}d</span>}
           {stale && <span className="sig-stale"> · price moved {drift > 0 ? '+' : ''}{drift.toFixed(1)}%, refreshing</span>}
         </span>
+        <span className="tbar-tools">
+          <button className={`tbar-tool${tool === 'size' ? ' is-on' : ''}`} onClick={() => setTool((t) => (t === 'size' ? null : 'size'))} aria-expanded={tool === 'size'}>
+            Size
+          </button>
+          <button className={`tbar-tool${tool === 'alerts' ? ' is-on' : ''}`} onClick={() => setTool((t) => (t === 'alerts' ? null : 'alerts'))} aria-expanded={tool === 'alerts'}>
+            Price alerts{priceAlerts?.mine?.length ? ` (${priceAlerts.mine.length})` : ''}
+          </button>
+        </span>
         <button className="tbar-more" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
           {open ? 'Hide details ▴' : 'Details ▾'}
         </button>
       </div>
+
+      {tool === 'size' && (
+        <div className="tbar-open">
+          <SizeCalc plan={plan} fractional={fractional} unit={unit} currencyLabel={currencyLabel} />
+        </div>
+      )}
+      {tool === 'alerts' && priceAlerts && (
+        <div className="tbar-open">
+          <PriceAlertPanel mine={priceAlerts.mine} onAdd={priceAlerts.add} onRemove={priceAlerts.remove} price={livePrice} plan={plan} />
+        </div>
+      )}
 
       {open && (
         <div className="tbar-open">

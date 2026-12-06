@@ -85,7 +85,7 @@ function seriesColors() {
 // axis reads in the exchange's local time (e.g. 09:30 for a NYSE open).
 const toChartBars = (bars, offset) => bars.map((b) => ({ ...b, time: b.time + offset }));
 
-export default function StockChart({ bars, warmup = [], resetSeq, quote, chartType, range, dark, dimmed, plan, extended, bus, zones }) {
+export default function StockChart({ bars, warmup = [], resetSeq, quote, chartType, range, dark, dimmed, plan, extended, bus, zones, alertLevels = [] }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const priceRef = useRef(null);
@@ -106,6 +106,7 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
   const tagsRef = useRef({}); // overlay key -> LineTag
   const shadeRef = useRef(null);
   const planLinesRef = useRef([]);
+  const alertLinesRef = useRef([]);
   const obvRef = useRef(null);
   const toggleLayer = (key) =>
     setLayers((s) => {
@@ -479,6 +480,21 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     // Range only needs refreshing when the visible data changes meaningfully (new snapshot).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan?.entry, plan?.target, plan?.stop, plan?.bias, layers.levels, chartType, dark, resetSeq, bars.length > 0, Math.round((quote?.extPrice ?? quote?.price ?? 0) * 100)]);
+
+  // The user's price alerts: a thin dotted line with a bell label at each level.
+  useEffect(() => {
+    const price = priceRef.current;
+    if (!price) return;
+    for (const l of alertLinesRef.current) {
+      try {
+        price.removePriceLine(l);
+      } catch {}
+    }
+    alertLinesRef.current = alertLevels.map((a) =>
+      price.createPriceLine({ price: a.price, color: cssVar('--text-secondary'), lineWidth: 1, lineStyle: LineStyle.SparseDotted, axisLabelVisible: true, title: '🔔' }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alertLevels.map((a) => a.price).join(','), chartType, dark, resetSeq]);
 
   // Support / resistance zones (from the daily chart, so they read the same on every range).
   // Only the nearest few are drawn, and any too far from the visible prices are left off.

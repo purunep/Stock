@@ -4,6 +4,7 @@ import StockChart from './StockChart.jsx';
 import Recommendation from './Recommendation.jsx';
 import TradeBar from './TradeBar.jsx';
 import { loadAlertPrefs, saveAlertPrefs, useSignalAlert } from './alerts.js';
+import { usePriceAlerts } from './priceAlerts.js';
 import TopMovers from './TopMovers.jsx';
 import NewsPanel, { CatalystLine, useNews } from './NewsPanel.jsx';
 import LiveNews from './LiveNews.jsx';
@@ -109,6 +110,8 @@ export default function App() {
       return next;
     });
   const sigAlert = useSignalAlert(symbol, analysis.data, { on: alertPrefs.on, hold: alertPrefs.hold });
+  // Price alerts are keyed like the tick bus (":CAD" for the Canadian view), so a CAD price never trips a USD level.
+  const priceAlerts = usePriceAlerts({ symbol, busKey: `${symbol.toUpperCase()}${currency === 'CAD' ? ':CAD' : ''}`, bus });
   const news = useNews(symbol);
   const recoRef = useRef(null);
   const newsRef = useRef(null);
@@ -261,6 +264,10 @@ export default function App() {
           onToggleHold={() => setAlertPref({ hold: !alertPrefs.hold })}
           alert={sigAlert.alert}
           onDismissAlert={sigAlert.dismiss}
+          priceAlerts={priceAlerts}
+          fractional={crypto}
+          unit={crypto ? displaySymbol(symbol) : 'shares'}
+          currencyLabel={currencySign(crypto ? currency : 'USD') || '$'}
         />
 
         <CatalystLine news={news} onMore={() => openTab('news')} />
@@ -295,6 +302,7 @@ export default function App() {
           bus={bus}
           plan={analysis.data?.symbol === symbol ? analysis.data.plan : null}
           zones={analysis.data?.symbol === symbol ? analysis.data.zones : null}
+          alertLevels={priceAlerts.mine}
           extended={analysis.data?.symbol === symbol ? analysis.data.live?.intraday?.extended : null}
         />
 
