@@ -300,7 +300,7 @@ export default function App() {
       </div>
 
       <div className="layout-side">
-        <TopMovers current={symbol} onSelect={setSymbol} market={market} currency={currency} />
+        <TopMovers current={symbol} onSelect={setSymbol} market={market} currency={currency} watchlist={watchlist} />
         <LiveNews
           symbols={[symbol, ...watchlist.list, ...M.picks].filter((s, i, a) => a.indexOf(s) === i).slice(0, 15)}
           current={symbol}

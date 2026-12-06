@@ -34,7 +34,7 @@ const MODE = {
 };
 
 /** Right rail: top 3 gainers on high volume for whichever session is on now. */
-export default function TopMovers({ current, onSelect, market = 'stocks', currency = 'USD' }) {
+export default function TopMovers({ current, onSelect, market = 'stocks', currency = 'USD', watchlist }) {
   const [state, setState] = useState({ data: null, error: null });
   const crypto = market === 'crypto';
 
@@ -121,7 +121,7 @@ export default function TopMovers({ current, onSelect, market = 'stocks', curren
 
       <ol className="movers-list">
         {(stale ? [] : movers).map((x, i) => (
-          <li key={x.symbol}>
+          <li key={x.symbol} className="mover-item">
             <button
               className={`mover${x.symbol === current ? ' is-on' : ''}`}
               onClick={() => onSelect(x.symbol)}
@@ -155,6 +155,18 @@ export default function TopMovers({ current, onSelect, market = 'stocks', curren
               </span>
               {extended ? <ExtVolume x={x} mode={mode} /> : <RegVolume x={x} crypto={crypto} currency={currency} />}
             </button>
+            {watchlist && (
+              // A separate button beside the row (a button can't sit inside another button).
+              <button
+                className={`mover-add${watchlist.has(x.symbol) ? ' is-on' : ''}`}
+                onClick={() => (watchlist.has(x.symbol) ? watchlist.remove(x.symbol) : watchlist.add(x.symbol))}
+                aria-pressed={watchlist.has(x.symbol)}
+                aria-label={watchlist.has(x.symbol) ? `Remove ${displaySymbol(x.symbol)} from watchlist` : `Add ${displaySymbol(x.symbol)} to watchlist`}
+                title={watchlist.has(x.symbol) ? 'In your watchlist (click to remove)' : 'Add to your watchlist'}
+              >
+                {watchlist.has(x.symbol) ? '✓' : '+'}
+              </button>
+            )}
           </li>
         ))}
       </ol>
