@@ -10,12 +10,12 @@ import {
 } from 'lightweight-charts';
 import { fmtPrice, fmtVolume, fmtTime, priceDigits } from './format.js';
 import { emaLine, vwapLine, obvLine, volumeSpikes, OVERLAYS } from './overlays.js';
-import { TradeZones, VolumeProfile, SessionShade, buildProfile } from './primitives.js';
+import { TradeZones, VolumeProfile, SessionShade, SupportResistance, buildProfile } from './primitives.js';
 import { LiveCandle, BAR_SECONDS } from './liveCandle.js';
 
 // Optional chart layers (toggled from the legend, remembered across visits).
 const LAYER_PREF_KEY = 'layers.v1';
-const LAYER_DEFAULTS = { levels: true, profile: true, obv: true };
+const LAYER_DEFAULTS = { levels: true, profile: true, obv: true, sr: true };
 const loadLayers = () => {
   try {
     return { ...LAYER_DEFAULTS, ...JSON.parse(localStorage.getItem(LAYER_PREF_KEY) || '{}') };
@@ -82,7 +82,7 @@ function seriesColors() {
 // axis reads in the exchange's local time (e.g. 09:30 for a NYSE open).
 const toChartBars = (bars, offset) => bars.map((b) => ({ ...b, time: b.time + offset }));
 
-export default function StockChart({ bars, warmup = [], resetSeq, quote, chartType, range, dark, dimmed, plan, extended, bus }) {
+export default function StockChart({ bars, warmup = [], resetSeq, quote, chartType, range, dark, dimmed, plan, extended, bus, zones }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const priceRef = useRef(null);
@@ -99,6 +99,7 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
   const [layers, setLayers] = useState(loadLayers);
   const zonesRef = useRef(null);
   const profileRef = useRef(null);
+  const srRef = useRef(null);
   const shadeRef = useRef(null);
   const planLinesRef = useRef([]);
   const obvRef = useRef(null);
@@ -226,12 +227,15 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     const shade = new SessionShade();
     const zones = new TradeZones();
     const prof = new VolumeProfile();
+    const sr = new SupportResistance();
     series.attachPrimitive(shade);
     series.attachPrimitive(prof);
+    series.attachPrimitive(sr);
     series.attachPrimitive(zones);
     shadeRef.current = shade;
     zonesRef.current = zones;
     profileRef.current = prof;
+    srRef.current = sr;
 
     return () => {
       // The chart may already be removed (unmount / StrictMode remount) — that's fine.
@@ -246,6 +250,7 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
       planLinesRef.current = [];
       zonesRef.current = null;
       profileRef.current = null;
+      srRef.current = null;
       shadeRef.current = null;
     };
   }, [chartType, dark]);
@@ -451,6 +456,13 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     // Range only needs refreshing when the visible data changes meaningfully (new snapshot).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan?.entry, plan?.target, plan?.stop, plan?.bias, layers.levels, chartType, dark, resetSeq, bars.length > 0]);
+
+  // Support / resistance zones (from the daily chart, so they read the same on every range).
+  // Only the nearest few are drawn, and any too far from the visible prices are left off.
+  useEffect(() => {
+    const list = layers.sr && zones?.zones ? zones.zones : [];
+    srRef.current?.setZones(list, { support: cssVar('--up'), resistance: cssVar('--down'), text: cssVar('--text-muted') });
+  }, [zones, layers.sr, chartType, dark, resetSeq]);
 
   // Volume profile drawing.
   useEffect(() => {
@@ -672,6 +684,20 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
           <span className="layer-swatch zone" aria-hidden="true" />
           <span className="ov-label">Trade levels</span>
           {plan?.riskReward != null && layers.levels && <span className="ov-pos">1:{plan.riskReward}</span>}
+        </button>
+        <button
+          className={'ov-item' + (layers.sr ? '' : ' is-off')}
+          onClick={() => toggleLayer('sr')}
+          aria-pressed={layers.sr}
+          title={
+            'Support and resistance zones: prices where the stock has turned several times on the daily chart (S = support below the price, R = resistance above, the number is how many times price turned there, ⇄ = it has acted as both). ' +
+            'Past turning points, not a promise: in a 10-year test of 39 stocks, price held at these zones no more often than at random levels.'
+          }
+        >
+          <span className="layer-swatch sr" aria-hidden="true" />
+          <span className="ov-label">Support / resistance</span>
+          {layers.sr && zones?.support && <span className="ov-sub">S {fmtPrice(zones.support.mid)}</span>}
+          {layers.sr && zones?.resistance && <span className="ov-sub">R {fmtPrice(zones.resistance.mid)}</span>}
         </button>
         <button
           className={'ov-item' + (layers.profile ? '' : ' is-off')}

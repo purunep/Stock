@@ -190,3 +190,78 @@ export class VolumeProfile {
     });
   }
 }
+
+/* --------------------------------------------------------------------------------------
+ * Support / resistance zones: thin horizontal bands across the whole chart at the prices
+ * where the stock has turned before (detected on the server from daily bars, see levels.js).
+ * Each band is labelled at the left with S or R and how many times price turned there.
+ * ------------------------------------------------------------------------------------ */
+export class SupportResistance {
+  constructor() {
+    this._zones = [];
+    this._colors = { support: '#0ca30c', resistance: '#d03b3b', text: '#666' };
+    this._series = null;
+    this._requestUpdate = null;
+    const renderer = { draw: (target) => this._draw(target) };
+    this._views = [{ zOrder: () => 'bottom', renderer: () => renderer }];
+  }
+  attached({ series, requestUpdate }) {
+    this._series = series;
+    this._requestUpdate = requestUpdate;
+  }
+  detached() {
+    this._series = null;
+  }
+  paneViews() {
+    return this._views;
+  }
+  setZones(zones, colors) {
+    this._zones = zones || [];
+    if (colors) this._colors = colors;
+    this._requestUpdate?.();
+  }
+  _draw(target) {
+    const s = this._series;
+    if (!s || !this._zones.length) return;
+    target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+      ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.textBaseline = 'middle';
+      for (const z of this._zones) {
+        const y1 = s.priceToCoordinate(z.hi);
+        const y2 = s.priceToCoordinate(z.lo);
+        if (y1 == null || y2 == null) continue;
+        const top = Math.min(y1, y2);
+        const h = Math.max(2, Math.abs(y2 - y1));
+        if (top + h < 0 || top > mediaSize.height) continue; // off-screen
+        const color = z.role === 'resistance' ? this._colors.resistance : z.role === 'support' ? this._colors.support : this._colors.text;
+        ctx.save();
+        ctx.globalAlpha = 0.09 + Math.min(0.09, z.touches * 0.015); // more turns = a little stronger
+        ctx.fillStyle = color;
+        ctx.fillRect(0, top, mediaSize.width, h);
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 4]);
+        for (const y of [top, top + h]) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(mediaSize.width, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+        const tag = `${z.role === 'resistance' ? 'R' : z.role === 'support' ? 'S' : 'Zone'} ${z.touches}×${z.flipped ? ' ⇄' : ''}`;
+        const w = ctx.measureText(tag).width + 10;
+        const yMid = top + h / 2;
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(6, yMid - 8, w, 16);
+        ctx.restore();
+        ctx.fillStyle = '#fff';
+        ctx.fillText(tag, 11, yMid + 0.5);
+      }
+    });
+  }
+}

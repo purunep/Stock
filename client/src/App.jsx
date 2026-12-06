@@ -279,6 +279,7 @@ export default function App() {
           dimmed={loading}
           bus={bus}
           plan={analysis.data?.symbol === symbol ? analysis.data.plan : null}
+          zones={analysis.data?.symbol === symbol ? analysis.data.zones : null}
           extended={analysis.data?.symbol === symbol ? analysis.data.live?.intraday?.extended : null}
         />
 

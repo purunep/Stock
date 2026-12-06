@@ -11,6 +11,7 @@ import { intradaySignals } from './intraday.js';
 import { buildSamples, hitRate } from './backtest.js';
 import { alignmentFor } from './alignment.js';
 import { getCatalyst } from './news.js';
+import { supportResistance } from './levels.js';
 
 /** Index of the most recent sign change of (a - b) within the last `lookback` bars, or -1. */
 function lastCross(a, b, lookback) {
@@ -467,6 +468,8 @@ export async function analyse(symbol, { currency = 'USD' } = {}) {
   liveBars[liveBars.length - 1] = { ...lb, close: price, high: Math.max(lb.high, price), low: Math.min(lb.low, price) };
 
   const tech = technicalSignals(liveBars.slice(-260)); // ~1 trading year, as before
+  // Where price has turned before: support and resistance zones (see levels.js).
+  const sr = supportResistance(liveBars.slice(-500), price, atr(liveBars, 14));
   const an = analystSignals(analyst, price);
   const signals = [...tech.signals, ...an];
 
@@ -511,6 +514,7 @@ export async function analyse(symbol, { currency = 'USD' } = {}) {
     analystScore: aggregate(an),
     signals,
     levels: tech.levels,
+    zones: sr,
     plan: tradePlan(liveScore, tradePrice, atr(liveBars, 14), tech.levels, analyst),
     session,
     live: {

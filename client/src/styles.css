@@ -748,3 +748,6 @@ a.ln-head:hover { text-decoration: underline; }
 .dtab:focus-visible { outline: 2px solid var(--series-1); outline-offset: -2px; }
 .dtab-count { font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--wash); color: var(--text-secondary); }
 .reco-bare, .news-bare { margin: 0; padding: 0; border: 0; background: transparent; }
+
+/* Support / resistance legend swatch */
+.layer-swatch.sr { width: 14px; height: 10px; border-top: 2px dotted var(--down); border-bottom: 2px dotted var(--up); background: transparent; }
