@@ -2,19 +2,26 @@
 //
 // For every past trading day with enough history, recompute the technical score using only
 // the data available on that day (no look-ahead), then record what happened next:
-//   - fwd5:  return over the next 5 trading days
+//   - fwd5 / fwd20: return over the next 5 / 20 trading days
 //   - first: whether price hit +1.5 ATR or -1.5 ATR first within 10 days (barrier test)
 // Then, for days whose score was close to today's, report how often price went the
 // predicted way, and compare that with the base rate over all days.
+//
+// Honesty: neighbouring days overlap (a 5-day window shares 4 days with the next one) and
+// similar setups cluster in the same market phases, so N similar days are NOT N independent
+// observations. Significance is judged on `cases / horizon` effective observations, which is
+// still generous, so a small gap over the average day is reported as "within chance".
 
 import { atr } from './indicators.js';
 
 const HORIZON = 5;
+const LONG_HORIZON = 20;
 const BARRIER_DAYS = 10;
 const BARRIER_ATR = 1.5;
 const MIN_HISTORY = 200; // so the 200-day average exists
+const MAX_CACHED = 80;
 
-const cache = new Map(); // symbol -> { day, samples }
+const cache = new Map(); // symbol -> { day, len, samples }
 
 function barrierOutcome(bars, i, a) {
   const entry = bars[i].close;
@@ -43,13 +50,50 @@ export function buildSamples(symbol, bars, scoreFn) {
     if (score == null) continue;
     const a = atr(hist, 14);
     samples.push({
+      i, // index of the day, so a walk-forward test can tell what was known when
       score,
       fwd5: (bars[i + HORIZON].close - bars[i].close) / bars[i].close,
+      fwd20: i + LONG_HORIZON < complete ? (bars[i + LONG_HORIZON].close - bars[i].close) / bars[i].close : null,
       first: a ? barrierOutcome(bars.slice(0, complete), i, a) : 0,
     });
   }
   cache.set(symbol, { day, len: bars.length, samples });
+  while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value); // oldest first
   return samples;
+}
+
+/**
+ * z-score of "price went up more often than on an average day", counting only the effective
+ * (non-overlapping) observations. Positive = up more often than usual.
+ */
+export function zScore(upShare, baseShare, effectiveCases) {
+  const p = Math.min(0.95, Math.max(0.05, baseShare));
+  const se = Math.sqrt((p * (1 - p)) / Math.max(1, effectiveCases));
+  return (upShare - baseShare) / se;
+}
+
+/** Stats for one horizon over `similar` days vs `all` days. `key` is 'fwd5' or 'fwd20'. */
+function horizonStats(similar, all, key, days) {
+  const s = similar.filter((x) => x[key] != null);
+  const a = all.filter((x) => x[key] != null);
+  if (s.length < 15 || a.length < 40) return null;
+  const share = (arr) => arr.filter((x) => x[key] > 0).length / arr.length;
+  const avg = (arr) => arr.reduce((t, x) => t + x[key], 0) / arr.length;
+  const eff = s.length / days;
+  const up = share(s), baseUp = share(a);
+  const p = Math.min(0.95, Math.max(0.05, baseUp));
+  return {
+    horizonDays: days,
+    cases: s.length,
+    effectiveCases: Math.round(eff),
+    // How far above/below the average day the up-rate must be before it beats chance (95%, one-sided), in points.
+    marginPts: Math.round(1.64 * Math.sqrt((p * (1 - p)) / Math.max(1, eff)) * 100),
+    upRate: Math.round(up * 100),
+    baseUpRate: Math.round(baseUp * 100),
+    avgReturnPct: Math.round(avg(s) * 1000) / 10,
+    baseAvgReturnPct: Math.round(avg(a) * 1000) / 10,
+    zUp: zScore(up, baseUp, eff),
+  };
 }
 
 /**
@@ -74,15 +118,21 @@ export function hitRate(samples, currentScore) {
   const decided = similar.filter((s) => s.first !== 0);
   const allDecided = samples.filter((s) => s.first !== 0);
   const avg = similar.reduce((t, s) => t + s.fwd5, 0) / similar.length;
+  const h5 = horizonStats(similar, samples, 'fwd5', HORIZON);
 
   return {
     horizonDays: HORIZON,
     technicalScore: currentScore,
     scoreBand: [Math.round(currentScore - band), Math.round(currentScore + band)],
     cases: similar.length,
+    effectiveCases: h5.effectiveCases,
+    marginPts: h5.marginPts,
     upRate: Math.round(share(similar, up) * 100),
     baseUpRate: Math.round(share(samples, up) * 100),
+    zUp: h5.zUp,
     avgReturnPct: Math.round(avg * 1000) / 10,
+    baseAvgReturnPct: h5.baseAvgReturnPct,
+    long: horizonStats(similar, samples, 'fwd20', LONG_HORIZON),
     barrier:
       decided.length >= 10
         ? {

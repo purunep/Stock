@@ -208,6 +208,16 @@ export async function getWarmup(symbol, rangeKey, firstTime, { currency = 'USD' 
 }
 
 /**
+ * Up to 10 years of daily bars, for the historical hit-rate. Always USD: the score is built from
+ * percentages, so it doesn't depend on the currency. History barely changes, so cache for hours.
+ */
+export async function getHistory(symbol) {
+  return cached(`history:${symbol}`, 6 * 3600_000, async () =>
+    normalise(await getJson(chartUrl(symbol, { range: '10y', interval: '1d', prePost: false })), { intraday: false, interval: '1d' }),
+  );
+}
+
+/**
  * Chart + quote for a symbol. `currency: 'CAD'` converts a coin's USD data to Canadian dollars
  * (see fx.js): the USD copy stays cached once and is converted on the way out.
  */

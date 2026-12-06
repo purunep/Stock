@@ -627,6 +627,21 @@ a.ln-head:hover { text-decoration: underline; }
 .sig-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sig-warn { color: var(--down-text); font-weight: 600; }
 .prob-badge b { font-variant-numeric: tabular-nums; }
+
+/* Evidence tag: does the call beat chance? */
+.ev-tag {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--axis); color: var(--text-secondary); background: var(--wash); white-space: nowrap; cursor: help;
+}
+.ev-tag.ev-edge { color: var(--up-text); border-color: var(--up-text); }
+.ev-tag.ev-against { color: var(--down-text); border-color: var(--down-text); }
+.sig-top { flex-wrap: wrap; }
+.ev-box { margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--grid); background: var(--wash); font-size: 13px; }
+.ev-box.ev-edge { border-color: var(--up-text); }
+.ev-box.ev-against { border-color: var(--down-text); }
+.ev-title { font-weight: 700; margin-bottom: 4px; }
+.ev-line { margin: 4px 0 0; color: var(--text-secondary); }
+.ev-line strong { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .sig { display: flex; flex-direction: column; gap: 6px; padding-left: 24px; border-left: 1px solid var(--grid); }
 .sig-empty { color: var(--text-muted); font-size: 13px; align-self: center; }
 .sig-verdict {

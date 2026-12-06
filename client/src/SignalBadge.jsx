@@ -33,6 +33,7 @@ export default function SignalBadge({ analysis, livePrice, onDetails }) {
           {p.level === 'No edge' ? 'No edge' : `${p.level} probability`}
           {p.winRate != null && p.level !== 'No edge' && <b> {p.winRate}%</b>}
         </span>
+        <EvidenceTag evidence={p.evidence} reason={p.reason} />
       </div>
 
       {plan && (
@@ -50,6 +51,25 @@ export default function SignalBadge({ analysis, livePrice, onDetails }) {
         {stale && <span className="sig-stale"> · price moved {drift > 0 ? '+' : ''}{drift.toFixed(1)}%, refreshing</span>}
       </div>
     </div>
+  );
+}
+
+const EVIDENCE = {
+  edge: { cls: 'ev-edge', text: 'beats chance', icon: '✓' },
+  weak: { cls: 'ev-weak', text: 'unproven', icon: '≈' },
+  chance: { cls: 'ev-chance', text: 'no proven edge', icon: '≈' },
+  against: { cls: 'ev-against', text: 'history disagrees', icon: '✕' },
+};
+
+/** Says whether the Buy/Sell call has beaten chance in history, so a label alone isn't trusted. */
+export function EvidenceTag({ evidence, reason }) {
+  const e = evidence && EVIDENCE[evidence.verdict];
+  if (!e) return null;
+  const sign = evidence.edgePts >= 0 ? '+' : '';
+  return (
+    <span className={`ev-tag ${e.cls}`} title={reason}>
+      <span aria-hidden="true">{e.icon}</span> {sign}{evidence.edgePts} pts vs avg day · {e.text}
+    </span>
   );
 }
 

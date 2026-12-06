@@ -5,7 +5,7 @@
 // weighted average x 100. This is a transparent heuristic, NOT financial advice.
 
 import { sma, rsi, macd, bollinger, atr, last } from './indicators.js';
-import { getChart, getAnalyst } from './yahoo.js';
+import { getChart, getAnalyst, getHistory } from './yahoo.js';
 import { clamp, pct, f2, signal, aggregate } from './scoring.js';
 import { intradaySignals } from './intraday.js';
 import { buildSamples, hitRate } from './backtest.js';
@@ -23,7 +23,7 @@ function lastCross(a, b, lookback) {
   return null;
 }
 
-function technicalSignals(bars) {
+export function technicalSignals(bars) {
   const closes = bars.map((b) => b.close);
   const price = last(closes);
   const n = closes.length;
@@ -296,6 +296,24 @@ function probabilityOf(hist, liveScore, dailyScore, intraday, earningsSoon, alig
   const winRate = want === 1 ? hist.upRate : 100 - hist.upRate;
   const baseRate = want === 1 ? hist.baseUpRate : 100 - hist.baseUpRate;
   const edge = winRate - baseRate;
+  // Is the gap over the average day real, or the size of luck? (see backtest.zScore)
+  const z = want === 1 ? hist.zUp : -hist.zUp;
+  const evidence = {
+    verdict: dir === 0 ? 'none' : z >= 1.64 ? 'edge' : z >= 1.0 && edge > 0 ? 'weak' : z <= -1.64 ? 'against' : 'chance',
+    z: Math.round(z * 10) / 10,
+    edgePts: edge,
+    marginPts: hist.marginPts, // gap needed to beat chance
+    effectiveCases: hist.effectiveCases,
+    long: hist.long && {
+      horizonDays: hist.long.horizonDays,
+      winRate: want === 1 ? hist.long.upRate : 100 - hist.long.upRate,
+      baseRate: want === 1 ? hist.long.baseUpRate : 100 - hist.long.baseUpRate,
+      avgReturnPct: hist.long.avgReturnPct,
+      baseAvgReturnPct: hist.long.baseAvgReturnPct,
+      cases: hist.long.cases,
+      z: Math.round((want === 1 ? hist.long.zUp : -hist.long.zUp) * 10) / 10,
+    },
+  };
   const barrier = hist.barrier && {
     ...hist.barrier,
     targetFirstPct: want === 1 ? hist.barrier.upFirstPct : 100 - hist.barrier.upFirstPct,
@@ -307,11 +325,13 @@ function probabilityOf(hist, liveScore, dailyScore, intraday, earningsSoon, alig
   const intradayDisagrees = iScore != null && dir !== 0 && Math.sign(iScore) === -dir && Math.abs(iScore) >= 15;
   const dailyDisagrees = dir !== 0 && Math.sign(dailyScore) === -dir && Math.abs(dailyScore) >= 15;
 
+  // A rating needs an edge that beats chance, not just a number above 50%: over 10 years the
+  // average stock rose after 5 days ~54% of the time, so "55% up" says nothing.
   let level;
   if (dir === 0) level = 'No edge';
-  else if (winRate >= 60 && edge >= 5) level = 'High';
-  else if (winRate >= 53 && edge >= 0) level = 'Moderate';
-  else level = 'Low';
+  else if (z >= 1.64 && winRate >= 58 && edge >= 5) level = 'High';
+  else if (z >= 1.0 && edge > 0) level = 'Moderate';
+  else level = 'Low'; // includes "no proven edge": chance or against history
 
   const cap = (to) => {
     const order = ['Low', 'Moderate', 'High'];
@@ -338,6 +358,12 @@ function probabilityOf(hist, liveScore, dailyScore, intraday, earningsSoon, alig
   const reasons = [
     `In ${hist.cases} past days with a similar technical setup, price was ${word} ${hist.horizonDays} days later ${winRate}% of the time (vs ${baseRate}% on an average day).`,
   ];
+  if (evidence.verdict === 'edge') reasons.push(`That gap is bigger than chance (it needs about ${evidence.marginPts} points here).`);
+  else if (evidence.verdict === 'weak') reasons.push(`That is ${edge >= 0 ? '+' : ''}${edge} points over the average day: a hint, but short of the ${evidence.marginPts} points needed to rule out luck.`);
+  else if (evidence.verdict === 'against') reasons.push('History points the opposite way: this setup has done worse than an average day.');
+  else if (evidence.verdict === 'chance') {
+    reasons.push(`That is ${edge >= 0 ? '+' : ''}${edge} points versus the average day, within what luck alone produces (about ±${evidence.marginPts} points), so there is no proven edge.`);
+  }
   if (dir === 0) reasons.push('The live score is in the Hold zone, so there is no directional call to rate.');
   if (intradayAgrees) reasons.push('Intraday signals at the live price confirm the direction.');
   if (intradayDisagrees) reasons.push('Intraday signals at the live price point the other way.');
@@ -359,12 +385,13 @@ function probabilityOf(hist, liveScore, dailyScore, intraday, earningsSoon, alig
     winRate,
     baseRate,
     edge,
+    evidence,
     barrier,
     checks: {
       intraday: dir === 0 ? null : intradayAgrees ? 'pass' : intradayDisagrees ? 'fail' : 'neutral',
       timeframes: !align || dir === 0 ? null : tfAligned ? 'pass' : tfConflict ? 'fail' : 'neutral',
       market: !align?.market || dir === 0 ? null : marketAgainst ? 'fail' : mkt === want2 ? 'pass' : 'neutral',
-      history: dir === 0 ? null : winRate >= 60 && edge >= 5 ? 'pass' : winRate >= 53 && edge >= 0 ? 'neutral' : 'fail',
+      history: dir === 0 ? null : evidence.verdict === 'edge' ? 'pass' : evidence.verdict === 'against' ? 'fail' : 'neutral',
     },
     reason: reasons.join(' '),
   };
@@ -449,7 +476,11 @@ export async function analyse(symbol, { currency = 'USD' } = {}) {
   const confidence = agreement >= 0.7 ? 'High' : agreement >= 0.45 ? 'Medium' : 'Low';
 
   // Historical hit rate for the technical score (analyst data has no history, so it's excluded).
-  const samples = buildSamples(cur === 'CAD' ? `${symbol}:CAD` : symbol, liveBars, (h) => aggregate(technicalSignals(h.slice(-260)).signals));
+  // 10 years of daily bars (not just 2) so there are enough similar days to judge an edge. The
+  // score is built from percentages, so one USD history serves the CAD view too. Falls back to
+  // the 2-year bars if the long history can't be fetched.
+  const history10 = await getHistory(symbol).then((h) => (h.bars.length > bars.length ? h.bars : null)).catch(() => null);
+  const samples = buildSamples(`${symbol}:10y`, history10 || liveBars, (h) => aggregate(technicalSignals(h.slice(-260)).signals));
   const technicalScore = aggregate(tech.signals);
   const history = hitRate(samples, technicalScore);
 

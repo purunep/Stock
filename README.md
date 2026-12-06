@@ -253,12 +253,23 @@ The **live score** is 65% daily score (technical + analysts) and 35% intraday sc
 
 ### Probability
 
-`server/src/backtest.js` replays two years of daily bars. For each past day it recomputes the technical score using only data available that day, then records what happened next. For past days whose score was close to today's, it reports:
+`server/src/backtest.js` replays up to **ten years** of the stock's daily bars (two if the long history can't be fetched). For each past day it recomputes the technical score using only data available that day, then records what happened next. For past days whose score was close to today's, it reports:
 
-- how often price was higher (or lower, for a sell) **5 days later**, compared with an average day;
+- how often price was higher (or lower, for a sell) **5 days later**, and **20 days later**, compared with an average day;
 - how often price moved **1.5 ATR in the signal's direction before 1.5 ATR against it**, within 10 days.
 
-The rating is **High** when the hit rate is at least 60%, at least 5 points better than an average day, the intraday signals confirm the direction, at least 3 of 4 timeframes agree, and the S&P 500 isn't trending against the call. It is **Moderate** at 53% or above with no negative edge. Otherwise it is **Low**, and in the Hold zone it is **No edge**. The rating is capped at Moderate when there are fewer than 25 comparable days or earnings are due within 7 days. It drops to Low when the intraday or daily view points the other way. Analyst ratings have no history, so they aren't part of the back-test.
+**Evidence: does the call beat chance?** On average a stock is up after 5 days about 54% of the time, so "55% of similar days went up" says nothing on its own. The app compares the hit rate with the average day and asks whether the gap is bigger than luck alone could produce. Neighbouring days overlap, so N similar days count as only about N ÷ 5 independent cases. The badge beside Buy/Sell shows the gap and one of:
+
+- **✓ beats chance** — the gap is outside what luck produces (one-sided 95%);
+- **≈ unproven** — a positive gap, but not yet enough to rule out luck;
+- **≈ no proven edge** — the gap is within the range of luck;
+- **✕ history disagrees** — the setup has done clearly worse than an average day.
+
+The panel spells out the numbers: the gap in points, how large a gap luck could produce, and the same view 20 days out.
+
+The rating is **High** only when the edge beats chance, the hit rate is at least 58% and 5 points better than an average day, the intraday signals confirm, at least 3 of 4 timeframes agree, and the S&P 500 isn't trending against the call. It is **Moderate** with a positive, near-significant edge (z ≥ 1). Otherwise it is **Low**, and in the Hold zone it is **No edge**.
+
+**Why the change.** Replaying the daily score over 10 years on 39 large US stocks (`node scripts/eval-signal.mjs`) showed that Buy, Hold and Sell days all went up after 5 days 53–55% of the time, about the same as any day. Under the old rule (60% and 5 points over average = High) that was often enough to look like an edge. A walk-forward check (`node scripts/eval-honesty.mjs`) uses only outcomes already known on each test day. It found that "no proven edge" calls did no better than an average day, which is the point of the label. Very few calls ever qualify as "beats chance": 13 out of 13,159, and those did not hold up. So read **✓** as rare and still unproven, not as a promise. The rating is capped at Moderate when there are fewer than 25 comparable days or earnings are due within 7 days. It drops to Low when the intraday or daily view points the other way. Analyst ratings have no history, so they aren't part of the back-test.
 
 ### Top movers
 

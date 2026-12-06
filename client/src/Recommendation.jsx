@@ -139,9 +139,9 @@ const Recommendation = forwardRef(function Recommendation({ symbol, analysis }, 
 export default Recommendation;
 
 const LEVEL_HELP = {
-  High: 'Strong historical edge, and the live price confirms it.',
-  Moderate: 'Some historical edge, but not every check agrees.',
-  Low: 'Little or no historical edge for this setup.',
+  High: 'A historical edge that beats chance, and the live price confirms it.',
+  Moderate: 'A hint of a historical edge, but it is not proven or not every check agrees.',
+  Low: 'No historical edge that beats chance for this setup.',
   'No edge': 'Hold zone: there is no direction to rate.',
   Unknown: 'Not enough history.',
 };
@@ -182,7 +182,38 @@ function Probability({ probability: p }) {
         </div>
       )}
 
+      {p.evidence && p.evidence.verdict !== 'none' && <EvidenceBox ev={p.evidence} goingDown={goingDown} />}
+
       <p className="prob-reason">{p.reason}</p>
+    </div>
+  );
+}
+
+const EV_HEAD = {
+  edge: 'Beats chance',
+  weak: 'Hint of an edge, not proven',
+  chance: 'No proven edge',
+  against: 'History points the other way',
+};
+
+/** The evidence behind the call in plain numbers: gap vs the average day, and what luck alone could produce. */
+function EvidenceBox({ ev, goingDown }) {
+  const fmt = (v) => `${v >= 0 ? '+' : ''}${v}`;
+  const l = ev.long;
+  return (
+    <div className={`ev-box ev-${ev.verdict}`}>
+      <div className="ev-title">Evidence: {EV_HEAD[ev.verdict]}</div>
+      <p className="ev-line">
+        Past setups like this went {goingDown ? 'lower' : 'higher'} <strong>{Math.abs(ev.edgePts)} points {ev.edgePts >= 0 ? 'more' : 'less'} often</strong> than an average day.
+        Luck alone can produce a gap of up to about {ev.marginPts} points here (roughly {ev.effectiveCases} independent cases), so{' '}
+        {ev.verdict === 'edge' ? 'this is a real signal.' : ev.verdict === 'against' ? 'this is a real, but negative, signal.' : 'it is not yet distinguishable from chance.'}
+      </p>
+      {l && (
+        <p className="ev-line">
+          Over {l.horizonDays} days: {l.winRate}% {goingDown ? 'lower' : 'higher'} vs {l.baseRate}% on an average day
+          ({fmt(l.winRate - l.baseRate)} pts), average move {fmt(l.avgReturnPct)}% vs {fmt(l.baseAvgReturnPct)}% on an average day.
+        </p>
+      )}
     </div>
   );
 }
