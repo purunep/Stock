@@ -3,6 +3,7 @@ import SearchBox from './SearchBox.jsx';
 import StockChart from './StockChart.jsx';
 import Recommendation from './Recommendation.jsx';
 import TradeBar from './TradeBar.jsx';
+import { loadAlertPrefs, saveAlertPrefs, useSignalAlert } from './alerts.js';
 import TopMovers from './TopMovers.jsx';
 import NewsPanel, { CatalystLine, useNews } from './NewsPanel.jsx';
 import LiveNews from './LiveNews.jsx';
@@ -100,6 +101,14 @@ export default function App() {
   // User's own watchlist (left panel), saved in the browser. First run starts from the quick picks.
   const watchlist = useWatchlist(M.seed, market);
   const analysis = useAnalysis(symbol, currency);
+  const [alertPrefs, setAlertPrefs] = useState(loadAlertPrefs);
+  const setAlertPref = (patch) =>
+    setAlertPrefs((p) => {
+      const next = { ...p, ...patch };
+      saveAlertPrefs(next);
+      return next;
+    });
+  const sigAlert = useSignalAlert(symbol, analysis.data, { on: alertPrefs.on, hold: alertPrefs.hold });
   const news = useNews(symbol);
   const recoRef = useRef(null);
   const newsRef = useRef(null);
@@ -246,6 +255,12 @@ export default function App() {
           analysis={analysis.data?.symbol === symbol ? analysis : { data: null, loading: true, error: null }}
           livePrice={!loading ? quote?.extPrice ?? quote?.price : null}
           onDetails={() => openTab('signal')}
+          alertOn={alertPrefs.on}
+          onToggleAlert={() => setAlertPref({ on: !alertPrefs.on })}
+          alertHold={alertPrefs.hold}
+          onToggleHold={() => setAlertPref({ hold: !alertPrefs.hold })}
+          alert={sigAlert.alert}
+          onDismissAlert={sigAlert.dismiss}
         />
 
         <CatalystLine news={news} onMore={() => openTab('news')} />

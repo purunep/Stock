@@ -753,3 +753,23 @@ a.ln-head:hover { text-decoration: underline; }
 
 /* Support / resistance legend swatch */
 .layer-swatch.sr { width: 14px; height: 10px; border-top: 2px dotted var(--down); border-bottom: 2px dotted var(--up); background: transparent; }
+
+/* Alerts: bell on the trade bar, banner when the signal switches */
+.tbar-alert { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.tbar-bell { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
+.tbar-bell:hover { background: var(--wash); color: var(--text-primary); }
+.tbar-bell.is-on { color: var(--text-primary); border-color: var(--text-primary); }
+.tbar-bell:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.tbar-hold { font-size: 12px; color: var(--text-secondary); display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+.tbar-banner {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: -4px 0 10px; padding: 8px 40px 8px 12px;
+  border-radius: 8px; position: relative; font-size: 13px; border: 1px solid var(--border); background: var(--wash);
+}
+.tbar-banner-buy { border-color: var(--d-buy); }
+.tbar-banner-sell { border-color: var(--d-sell); }
+.tbar-banner-hold { border-color: var(--d-hold); }
+.tbar-banner strong { font-size: 14px; }
+.tbar-banner-note { color: var(--text-muted); font-size: 12px; }
+.tbar-banner-x { position: absolute; right: 6px; top: 4px; border: 0; background: transparent; font-size: 18px; line-height: 1; color: var(--text-secondary); padding: 2px 6px; }
+.tbar-banner-x:hover { color: var(--text-primary); }
+@media (max-width: 720px) { .tbar-alert { margin-left: 0; } }

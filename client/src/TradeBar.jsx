@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { fmtPrice, fmtPct } from './format.js';
 import AlignmentBar from './AlignmentBar.jsx';
+import { askNotifications, chime } from './alerts.js';
 
 const SESSION_LABEL = { regular: 'Live', pre: 'Pre-market', post: 'After-hours', closed: 'Closing' };
 const ARROW = { 'strong-buy': '▲▲', buy: '▲', hold: '■', sell: '▼', 'strong-sell': '▼▼' };
@@ -12,7 +13,7 @@ const TREND_ARROW = { up: '▲', down: '▼', mixed: '▬', flat: '▬', unknown
  * trend/market/checks strip opens under it on demand, and the long breakdown lives in the tabs
  * below the chart.
  */
-export default function TradeBar({ analysis, livePrice, onDetails }) {
+export default function TradeBar({ analysis, livePrice, onDetails, alertOn, onToggleAlert, alertHold, onToggleHold, alert, onDismissAlert }) {
   const [open, setOpen] = useState(false);
   const { data, loading, error } = analysis;
   if (error && !data) return <div className="tbar tbar-empty">Signal unavailable</div>;
@@ -30,6 +31,14 @@ export default function TradeBar({ analysis, livePrice, onDetails }) {
 
   return (
     <section className={`tbar tbar-${live.verdictKey}`} aria-label="Trade signal">
+      {alert && (
+        <div className={`tbar-banner tbar-banner-${alert.to}`} role="status" aria-live="polite">
+          <strong>{alert.word} signal</strong>
+          <span>{alert.text}</span>
+          <span className="tbar-banner-note">Not a trade instruction. Check the trend and the risk first.</span>
+          <button className="tbar-banner-x" onClick={onDismissAlert} aria-label="Dismiss alert">×</button>
+        </div>
+      )}
       <div className="tbar-main">
         <button className={`sig-verdict verdict-${live.verdictKey}`} onClick={onDetails} title="See the full signal breakdown">
           <span aria-hidden="true" className="sig-arrow">{ARROW[live.verdictKey]}</span>
@@ -37,6 +46,27 @@ export default function TradeBar({ analysis, livePrice, onDetails }) {
           <span className="sig-score">{live.score > 0 ? '+' : ''}{live.score}</span>
         </button>
         <EvidenceTag evidence={p.evidence} reason={p.reason} level={p.level} winRate={p.winRate} />
+        <span className="tbar-alert">
+          <button
+            className={`tbar-bell${alertOn ? ' is-on' : ''}`}
+            aria-pressed={alertOn}
+            title={alertOn ? 'Signal alerts are on: a sound when this stock switches to Buy or Sell. Click to turn off.' : 'Turn on a sound when this stock switches to Buy or Sell'}
+            onClick={() => {
+              if (!alertOn) {
+                askNotifications();
+                chime('buy'); // a short sound confirms the switch works (needs this click)
+              }
+              onToggleAlert();
+            }}
+          >
+            <span aria-hidden="true">{alertOn ? '🔔' : '🔕'}</span> Alert
+          </button>
+          {alertOn && (
+            <label className="tbar-hold" title="Also alert when the signal drops back to Hold">
+              <input type="checkbox" checked={alertHold} onChange={onToggleHold} /> Hold too
+            </label>
+          )}
+        </span>
 
         {plan && (
           <div className="tbar-levels">
