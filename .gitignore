@@ -8,3 +8,6 @@ client/dist/
 
 # local tooling
 .claude/
+
+# Local video kit (script, thumbnail, screenshots): stays on this PC
+video/
