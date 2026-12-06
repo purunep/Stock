@@ -27,6 +27,10 @@ React + Node app for live price charts of any stock, ETF, index or crypto, with 
 
 Data comes from Yahoo Finance's public endpoints, so no API key is needed. Some exchanges' quotes may be delayed.
 
+## Deploy it
+
+Two ways to host it, both from this repo: `render.yaml` for Render (push to GitHub, then New > Blueprint), and `azuredeploy.ps1` for Azure App Service (see `azureREADME.md`).
+
 ## Run it
 
 Requires Node 20 or later.

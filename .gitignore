@@ -11,3 +11,6 @@ client/dist/
 
 # Local video kit (script, thumbnail, screenshots): stays on this PC
 video/
+
+# Azure deploy output (package zip and staging folder)
+azure/out/
