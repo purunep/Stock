@@ -184,6 +184,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .quote-name { color: var(--text-secondary); font-size: 13px; margin-top: 2px; min-height: 1.2em; }
 .quote-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; }
 .price { font-size: 34px; font-weight: 650; line-height: 1; }
+/* The header re-flows on every trade, so its parts must not change width as digits and the
+   "last trade Ns ago" text change: otherwise the price hops to the next line and back. */
+.quote-price > .price, .quote-price > .delta { flex: none; white-space: nowrap; }
+.quote-price > .price { min-width: 6.2ch; }
+.quote-price > .delta { min-width: 10em; font-variant-numeric: tabular-nums; }
+.quote-price > .streambadge { min-width: 150px; }
+.quote-price > .ext { flex: 0 1 auto; }
 .delta { font-size: 15px; font-weight: 600; display: inline-flex; gap: 6px; align-items: baseline; }
 .delta span { font-size: 11px; }
 .delta-up { color: var(--up-text); }
