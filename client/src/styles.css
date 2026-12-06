@@ -701,3 +701,50 @@ a.ln-head:hover { text-decoration: underline; }
   align-self: center; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; padding: 2px 6px; border-radius: 4px;
   border: 1px solid var(--axis); color: var(--text-secondary); background: var(--wash);
 }
+
+/* ---- Trade bar: the one strip a trader reads to decide ---- */
+.tbar { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-1); border-left-width: 4px; }
+.tbar-strong-buy, .tbar-buy { border-left-color: var(--d-buy); }
+.tbar-sell, .tbar-strong-sell { border-left-color: var(--d-sell); }
+.tbar-hold { border-left-color: var(--d-hold); }
+.tbar-empty { color: var(--text-muted); font-size: 13px; min-height: 58px; display: flex; align-items: center; }
+.tbar-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.tbar-levels { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; margin-left: auto; }
+.tbar-levels .sig-lvl strong { font-size: 15px; }
+.tbar-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; font-size: 12px; }
+.tbar-chip { padding: 2px 8px; border-radius: 6px; background: var(--wash); border: 1px solid var(--border); font-weight: 600; cursor: help; font-variant-numeric: tabular-nums; }
+.tbar-chip.align-up, .tbar-chip.tf-up { color: var(--up-text); }
+.tbar-chip.align-down, .tbar-chip.tf-down { color: var(--down-text); }
+.tbar-chip.align-mixed, .tbar-chip.tf-flat, .tbar-chip.tf-mixed { color: var(--text-secondary); }
+.tbar-more { margin-left: auto; border: 0; background: transparent; color: var(--text-secondary); font-size: 12px; font-weight: 600; padding: 2px 4px; text-decoration: underline; text-underline-offset: 2px; }
+.tbar-more:hover { color: var(--text-primary); }
+.tbar-open { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--grid); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.tbar-open .align { margin: 0; width: 100%; box-sizing: border-box; }
+.tbar-reason { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.tbar-reason strong { color: var(--text-primary); }
+.tbar .sig-verdict { align-self: center; }
+@media (max-width: 720px) { .tbar-levels { margin-left: 0; } }
+
+/* Catalyst line sits right under the bar now */
+.catalyst { margin-top: 0; }
+
+/* ---- Chart tools: overlays + layers in one row ---- */
+.chart-tools { gap: 6px; margin-bottom: 8px; }
+.chart-tools .ov-item { padding: 3px 9px; }
+.ov-sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+.ov-arrow { font-size: 9px; }
+.ov-sub { font-size: 11px; color: var(--text-muted); }
+.ext-legend { cursor: help; margin-bottom: 4px; }
+
+/* ---- Tabs under the chart ---- */
+.detail { margin-top: 16px; padding-top: 12px; }
+.detail-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 0 -4px 14px; }
+.dtab {
+  border: 0; background: transparent; padding: 8px 14px; font-size: 14px; font-weight: 600; color: var(--text-secondary);
+  border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px;
+}
+.dtab:hover { color: var(--text-primary); }
+.dtab.is-on { color: var(--text-primary); border-bottom-color: var(--text-primary); }
+.dtab:focus-visible { outline: 2px solid var(--series-1); outline-offset: -2px; }
+.dtab-count { font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--wash); color: var(--text-secondary); }
+.reco-bare, .news-bare { margin: 0; padding: 0; border: 0; background: transparent; }

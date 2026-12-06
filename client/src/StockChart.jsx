@@ -624,19 +624,25 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
         </div>
       )}
 
-      <div className="ov-legend" role="group" aria-label="Indicator overlays">
+      {/* One compact row: line toggles, layer toggles, then the plain-language trend read. The
+          numbers that used to sit in each chip (distance from the line, OBV wording...) are in
+          the tooltips. */}
+      <div className="ov-legend chart-tools" role="group" aria-label="Chart overlays and layers">
         {legend.map((l) => (
           <button
             key={l.key}
-            className={`ov-item${show[l.key] ? '' : ' is-off'}`}
+            className={'ov-item' + (show[l.key] ? '' : ' is-off')}
             onClick={() => toggle(l.key)}
             aria-pressed={show[l.key]}
-            title={`${show[l.key] ? 'Hide' : 'Show'} ${l.label}`}
+            title={
+              (show[l.key] ? 'Hide ' : 'Show ') + l.label +
+              (l.diff != null ? '. Price is ' + (l.diff >= 0 ? 'above' : 'below') + ' it by ' + Math.abs(l.diff).toFixed(2) + '%' : '')
+            }
           >
             <svg className="ov-key" width="22" height="8" aria-hidden="true">
               <line
                 x1="1" y1="4" x2="21" y2="4"
-                stroke={`var(${OVERLAY_STYLE[l.key].color})`}
+                stroke={'var(' + OVERLAY_STYLE[l.key].color + ')'}
                 strokeWidth="2.5"
                 strokeLinecap="round"
                 strokeDasharray={l.key === 'ema90' ? '5 3' : l.key === 'ema150' ? '1 4' : undefined}
@@ -645,81 +651,96 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
             <span className="ov-label">{l.label}</span>
             <strong className="ov-val">{l.value != null ? fmtPrice(l.value) : '—'}</strong>
             {l.diff != null && show[l.key] && (
-              <span className={`ov-pos ${l.diff >= 0 ? 'stance-bullish' : 'stance-bearish'}`}>
-                {l.diff >= 0 ? '▲ above' : '▼ below'} {Math.abs(l.diff).toFixed(2)}%
+              <span className={'ov-arrow ' + (l.diff >= 0 ? 'stance-bullish' : 'stance-bearish')} aria-hidden="true">
+                {l.diff >= 0 ? '▲' : '▼'}
               </span>
             )}
           </button>
         ))}
-        {!intraday && <span className="ov-note">VWAP is intraday only (1D, 5D, 1M)</span>}
-        {bias && (
-          <span className={`ov-bias ov-bias-${bias.kind}`} title={bias.detail}>
-            {bias.label}
-          </span>
+        {!intraday && (
+          <span className="ov-note" title="VWAP resets every day, so it only means something on intraday charts">VWAP: 1D, 5D, 1M only</span>
         )}
-      </div>
 
-      <div className="ov-legend layer-row" role="group" aria-label="Chart layers">
+        <span className="ov-sep" aria-hidden="true" />
+
         <button
-          className={`ov-item${layers.levels ? '' : ' is-off'}`}
+          className={'ov-item' + (layers.levels ? '' : ' is-off')}
           onClick={() => toggleLayer('levels')}
           aria-pressed={layers.levels}
           title="Entry, target and stop from the Buy/Sell signal, with reward (green) and risk (red) zones"
         >
           <span className="layer-swatch zone" aria-hidden="true" />
           <span className="ov-label">Trade levels</span>
-          {plan?.riskReward != null && layers.levels && <span className="ov-pos">R:R 1:{plan.riskReward}</span>}
+          {plan?.riskReward != null && layers.levels && <span className="ov-pos">1:{plan.riskReward}</span>}
         </button>
         <button
-          className={`ov-item${layers.profile ? '' : ' is-off'}`}
+          className={'ov-item' + (layers.profile ? '' : ' is-off')}
           onClick={() => toggleLayer('profile')}
           aria-pressed={layers.profile}
-          title="Volume traded at each price. POC = the price with the most volume; it often acts as support or resistance."
+          title={
+            'Volume traded at each price. POC = the price with the most volume; it often acts as support or resistance.' +
+            (pocDiff != null ? ' Price is ' + (pocDiff >= 0 ? 'above' : 'below') + ' the POC by ' + Math.abs(pocDiff).toFixed(2) + '%.' : '')
+          }
         >
           <span className="layer-swatch vp" aria-hidden="true" />
           <span className="ov-label">Volume profile</span>
           {profile && layers.profile && (
             <>
-              <span>POC</span>
+              <span className="ov-sub">POC</span>
               <strong className="ov-val">{fmtPrice(profile.poc)}</strong>
-              {pocDiff != null && (
-                <span className={`ov-pos ${pocDiff >= 0 ? 'stance-bullish' : 'stance-bearish'}`}>
-                  {pocDiff >= 0 ? '▲ above' : '▼ below'} {Math.abs(pocDiff).toFixed(2)}%
-                </span>
-              )}
             </>
           )}
         </button>
         <button
-          className={`ov-item${layers.obv ? '' : ' is-off'}`}
+          className={'ov-item' + (layers.obv ? '' : ' is-off')}
           onClick={() => toggleLayer('obv')}
           aria-pressed={layers.obv}
-          title="On-balance volume: adds volume on up bars and subtracts it on down bars. If it disagrees with price, the move is weakening."
+          title={
+            'On-balance volume: adds volume on up bars and subtracts it on down bars. If it disagrees with price, the move is weakening.' +
+            (obvTrend ? ' Now: ' + obvTrend.text + '.' : '')
+          }
         >
           <span className="layer-swatch obv" aria-hidden="true" />
           <span className="ov-label">OBV</span>
           {obvTrend && layers.obv && (
-            <span className={`ov-pos ${obvTrend.kind === 'up' ? 'stance-bullish' : 'stance-bearish'}`}>{obvTrend.text}</span>
+            <span className={'ov-arrow ' + (obvTrend.kind === 'up' ? 'stance-bullish' : 'stance-bearish')} aria-hidden="true">
+              {obvTrend.kind === 'up' ? '▲' : '▼'}
+            </span>
           )}
         </button>
         <span
-          className={`spike-read${isSpike ? ' is-spike' : ''}`}
-          title={`Bright volume bars traded at least ${SPIKE_X}× the normal volume for that time of day.`}
+          className={'spike-read' + (isSpike ? ' is-spike' : '')}
+          title={'Bright volume bars traded at least ' + SPIKE_X + '× the normal volume for that time of day.'}
         >
           <span className="layer-swatch spike" aria-hidden="true" />
-          {isSpike ? `This bar: volume spike (≥${SPIKE_X}× normal)` : `${spikeCount} volume spike${spikeCount === 1 ? '' : 's'} (≥${SPIKE_X}× normal)`}
+          {isSpike ? 'Spike bar' : spikeCount + ' spike' + (spikeCount === 1 ? '' : 's')}
         </span>
+
+        {bias && (
+          <span className={'ov-bias ov-bias-' + bias.kind} title={bias.detail}>
+            {bias.label}
+          </span>
+        )}
       </div>
 
       {extRanges.length > 0 && (
-        <div className="ext-legend">
+        <div
+          className="ext-legend"
+          title={
+            'Shaded = ' + extRanges.map((r) => (r.kind === 'pre' ? 'pre-market (4:00–9:30 AM)' : 'after hours (4:00–8:00 PM)')).join(' and ') +
+            ' ET. Prices are live; the free data feed has no per-minute volume for these sessions, so those volume bars are empty' +
+            (extended?.volume != null
+              ? '. Session total from Nasdaq: ' + fmtVolume(extended.volume) + ' shares' +
+                (extended.volPctOfDay != null ? ' (' + extended.volPctOfDay.toFixed(1) + '% of a normal day)' : '') + '.'
+              : '.')
+          }
+        >
           <span className="layer-swatch ext" aria-hidden="true" />
           <span>
-            Shaded = {extRanges.map((r) => (r.kind === 'pre' ? 'pre-market (4:00–9:30 AM)' : 'after hours (4:00–8:00 PM)')).join(' and ')} ET.
-            Prices are live; the free data feed has no per-minute volume for these sessions, so those volume bars are empty
+            Shaded = {extRanges.map((r) => (r.kind === 'pre' ? 'pre-market' : 'after hours')).join(' + ')}
             {extended?.volume != null
-              ? `. Session total from Nasdaq: ${fmtVolume(extended.volume)} shares${extended.volPctOfDay != null ? ` (${extended.volPctOfDay.toFixed(1)}% of a normal day)` : ''}.`
-              : '.'}
+              ? ' · session volume ' + fmtVolume(extended.volume) + (extended.volPctOfDay != null ? ' (' + extended.volPctOfDay.toFixed(1) + '% of a day)' : '')
+              : ' · no per-minute volume'}
           </span>
         </div>
       )}

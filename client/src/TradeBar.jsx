@@ -1,0 +1,123 @@
+import { useState } from 'react';
+import { fmtPrice, fmtPct } from './format.js';
+import AlignmentBar from './AlignmentBar.jsx';
+
+const SESSION_LABEL = { regular: 'Live', pre: 'Pre-market', post: 'After-hours', closed: 'Closing' };
+const ARROW = { 'strong-buy': '▲▲', buy: '▲', hold: '■', sell: '▼', 'strong-sell': '▼▼' };
+const TREND_ARROW = { up: '▲', down: '▼', mixed: '▬', flat: '▬', unknown: '?' };
+
+/**
+ * The one strip a trader reads to decide: the call, whether its history beats chance, the
+ * levels to trade it, and a one-line check of whether the trend and market agree. The full
+ * trend/market/checks strip opens under it on demand, and the long breakdown lives in the tabs
+ * below the chart.
+ */
+export default function TradeBar({ analysis, livePrice, onDetails }) {
+  const [open, setOpen] = useState(false);
+  const { data, loading, error } = analysis;
+  if (error && !data) return <div className="tbar tbar-empty">Signal unavailable</div>;
+  if (!data) return <div className="tbar tbar-empty">{loading ? 'Analysing…' : ' '}</div>;
+
+  const { plan, live, probability: p, alignment: a } = data;
+  // How far the live price has drifted from the price the signal was computed at.
+  const drift = livePrice != null && plan?.reference ? ((livePrice - plan.reference) / plan.reference) * 100 : 0;
+  const stale = Math.abs(drift) > 1;
+
+  const checks = p?.checks && p.direction ? Object.values(p.checks).filter(Boolean) : [];
+  const pass = checks.filter((c) => c === 'pass').length;
+  const fail = checks.filter((c) => c === 'fail').length;
+  const m = a?.market;
+
+  return (
+    <section className={`tbar tbar-${live.verdictKey}`} aria-label="Trade signal">
+      <div className="tbar-main">
+        <button className={`sig-verdict verdict-${live.verdictKey}`} onClick={onDetails} title="See the full signal breakdown">
+          <span aria-hidden="true" className="sig-arrow">{ARROW[live.verdictKey]}</span>
+          {live.verdict}
+          <span className="sig-score">{live.score > 0 ? '+' : ''}{live.score}</span>
+        </button>
+        <EvidenceTag evidence={p.evidence} reason={p.reason} level={p.level} winRate={p.winRate} />
+
+        {plan && (
+          <div className="tbar-levels">
+            <Lvl label={plan.bias === 'neutral' ? 'Buy below' : plan.bias === 'short' ? 'Sell near' : 'Buy near'} value={plan.entry} />
+            <Lvl label="Stop" value={plan.stop} kind={plan.bias === 'short' ? 'up' : 'down'} />
+            <Lvl label="Target" value={plan.target} kind={plan.bias === 'short' ? 'down' : 'up'} />
+            {plan.riskReward != null && <Lvl label="R:R" text={`1 : ${plan.riskReward}`} />}
+          </div>
+        )}
+      </div>
+
+      <div className="tbar-sub">
+        {a && (
+          <span
+            className={`tbar-chip align-${a.consensus}`}
+            title={`Trend on 1-minute, 5-minute, daily and weekly charts: ${a.up} up, ${a.down} down.`}
+          >
+            Trend {a.consensus === 'mixed' ? `${a.up}▲ ${a.down}▼` : `${Math.max(a.up, a.down)}/${a.total} ${TREND_ARROW[a.consensus]}`}
+          </span>
+        )}
+        {m && (
+          <span className={`tbar-chip tf-${m.stance}`} title={`${m.name} today: ${fmtPct(m.changePct)}`}>
+            {m.symbol === 'BTC-USD' ? 'Bitcoin' : 'Market'} {TREND_ARROW[m.stance]} {fmtPct(m.changePct)}
+          </span>
+        )}
+        {checks.length > 0 && (
+          <span
+            className={`tbar-chip ${fail ? 'tf-down' : pass === checks.length ? 'tf-up' : 'tf-flat'}`}
+            title={`${pass} of ${checks.length} checks agree with this call. ${p.reason}`}
+          >
+            Checks {pass}/{checks.length} ✓
+          </span>
+        )}
+        <span className="sig-meta">
+          {SESSION_LABEL[data.session] || (live.intraday.available ? 'Live' : 'Daily')} signal at {fmtPrice(plan?.reference ?? data.price)}
+          {data.earnings?.soon && <span className="sig-warn"> · earnings in {Math.max(0, data.earnings.daysAway)}d</span>}
+          {stale && <span className="sig-stale"> · price moved {drift > 0 ? '+' : ''}{drift.toFixed(1)}%, refreshing</span>}
+        </span>
+        <button className="tbar-more" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          {open ? 'Hide details ▴' : 'Details ▾'}
+        </button>
+      </div>
+
+      {open && (
+        <div className="tbar-open">
+          <AlignmentBar analysis={data} />
+          <p className="tbar-reason">
+            <strong>{p.level === 'No edge' ? 'No edge' : `${p.level} probability`}</strong>
+            {p.winRate != null && p.level !== 'No edge' && ` · ${p.winRate}% of similar past days worked`} · {p.reason}
+          </p>
+          <button className="tbar-more" onClick={onDetails}>Full signal breakdown →</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const EVIDENCE = {
+  edge: { cls: 'ev-edge', text: 'beats chance', icon: '✓' },
+  weak: { cls: 'ev-weak', text: 'unproven', icon: '≈' },
+  chance: { cls: 'ev-chance', text: 'no proven edge', icon: '≈' },
+  against: { cls: 'ev-against', text: 'history disagrees', icon: '✕' },
+};
+
+/** Says whether the Buy/Sell call has beaten chance in history, so a label alone isn't trusted. */
+export function EvidenceTag({ evidence, reason }) {
+  const e = evidence && EVIDENCE[evidence.verdict];
+  if (!e) return null;
+  const sign = evidence.edgePts >= 0 ? '+' : '';
+  return (
+    <span className={`ev-tag ${e.cls}`} title={reason}>
+      <span aria-hidden="true">{e.icon}</span> {sign}{evidence.edgePts} pts vs avg day · {e.text}
+    </span>
+  );
+}
+
+function Lvl({ label, value, text, kind }) {
+  return (
+    <span className="sig-lvl">
+      <span className="sig-lvl-label">{label}</span>
+      <strong className={kind ? `lvl-${kind}` : ''}>{text ?? fmtPrice(value)}</strong>
+    </span>
+  );
+}

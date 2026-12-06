@@ -4,13 +4,14 @@ import { fmtPrice } from './format.js';
 const ICON = { bullish: '▲', bearish: '▼', neutral: '●' };
 const STANCE_LABEL = { bullish: 'Bullish', bearish: 'Bearish', neutral: 'Neutral' };
 
-const Recommendation = forwardRef(function Recommendation({ symbol, analysis }, ref) {
+const Recommendation = forwardRef(function Recommendation({ symbol, analysis, bare = false }, ref) {
+  const cardCls = bare ? 'reco reco-bare' : 'card reco';
   const { data, error, loading } = analysis;
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false); // the 14-row table opens on demand
 
   if (error && !data) {
     return (
-      <section className="card reco" ref={ref}>
+      <section className={cardCls} ref={ref}>
         <h2>Buy / Sell signal</h2>
         <p className="reco-empty">{error}</p>
       </section>
@@ -18,7 +19,7 @@ const Recommendation = forwardRef(function Recommendation({ symbol, analysis }, 
   }
   if (!data || data.symbol !== symbol) {
     return (
-      <section className="card reco is-dimmed" ref={ref}>
+      <section className={`${cardCls} is-dimmed`} ref={ref}>
         <h2>Buy / Sell signal</h2>
         <p className="reco-empty">{loading ? 'Analysing…' : ''}</p>
       </section>
@@ -32,7 +33,7 @@ const Recommendation = forwardRef(function Recommendation({ symbol, analysis }, 
   const groups = ['Intraday', 'Technical', 'Analysts'];
 
   return (
-    <section className="card reco" ref={ref}>
+    <section className={cardCls} ref={ref}>
       <div className="reco-head">
         <div>
           <h2>Buy / Sell signal</h2>

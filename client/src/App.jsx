@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import SearchBox from './SearchBox.jsx';
 import StockChart from './StockChart.jsx';
 import Recommendation from './Recommendation.jsx';
-import SignalBadge from './SignalBadge.jsx';
+import TradeBar from './TradeBar.jsx';
 import TopMovers from './TopMovers.jsx';
-import AlignmentBar from './AlignmentBar.jsx';
 import NewsPanel, { CatalystLine, useNews } from './NewsPanel.jsx';
 import LiveNews from './LiveNews.jsx';
 import PriceStrip from './PriceStrip.jsx';
@@ -104,6 +103,14 @@ export default function App() {
   const news = useNews(symbol);
   const recoRef = useRef(null);
   const newsRef = useRef(null);
+  const detailRef = useRef(null);
+  // Signal breakdown and News share one tabbed card under the chart (was two long cards).
+  const [tab, setTab] = useState('signal');
+  const openTab = (t) => {
+    setTab(t);
+    // wait a frame so the chosen panel is visible before scrolling to the card
+    requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
 
   // Set the theme attribute *before* re-render so the chart reads the new CSS variables.
   const toggleTheme = () => {
@@ -159,14 +166,6 @@ export default function App() {
       </header>
 
       <PriceStrip symbol={symbol} quote={quote} loading={loading} bus={bus} />
-
-      <nav className="watchlist" aria-label="Quick picks">
-        {M.picks.map((s) => (
-          <button key={s} className={`chip${s === symbol ? ' is-on' : ''}`} onClick={() => setSymbol(s)}>
-            {crypto ? displaySymbol(s) : s}
-          </button>
-        ))}
-      </nav>
 
       <div className="layout">
       <div className="layout-left">
@@ -228,12 +227,6 @@ export default function App() {
             </div>
           )}
 
-          <SignalBadge
-            analysis={analysis}
-            livePrice={!loading ? quote?.extPrice ?? quote?.price : null}
-            onDetails={() => recoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-          />
-
           <div className={`status ${live ? 'is-live' : ''}`} title={error || status}>
             <span className="dot" aria-hidden="true" />
             {error
@@ -249,9 +242,13 @@ export default function App() {
           </div>
         </section>
 
-        <CatalystLine news={news} onMore={() => newsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+        <TradeBar
+          analysis={analysis.data?.symbol === symbol ? analysis : { data: null, loading: true, error: null }}
+          livePrice={!loading ? quote?.extPrice ?? quote?.price : null}
+          onDetails={() => openTab('signal')}
+        />
 
-        {analysis.data?.symbol === symbol && <AlignmentBar analysis={analysis.data} />}
+        <CatalystLine news={news} onMore={() => openTab('news')} />
 
         <div className="controls">
           <div className="seg" role="group" aria-label="Range">
@@ -294,9 +291,23 @@ export default function App() {
         )}
       </main>
 
-      <NewsPanel symbol={symbol} news={news} panelRef={newsRef} />
-
-      <Recommendation symbol={symbol} analysis={analysis} ref={recoRef} />
+      <section className="card detail" ref={detailRef} aria-label="Details">
+        <div className="detail-tabs" role="tablist" aria-label="Details">
+          <button role="tab" id="tab-signal" aria-selected={tab === 'signal'} aria-controls="panel-signal" className={`dtab${tab === 'signal' ? ' is-on' : ''}`} onClick={() => setTab('signal')}>
+            Signal breakdown
+          </button>
+          <button role="tab" id="tab-news" aria-selected={tab === 'news'} aria-controls="panel-news" className={`dtab${tab === 'news' ? ' is-on' : ''}`} onClick={() => setTab('news')}>
+            News
+            {news.data?.items?.length ? <span className="dtab-count">{news.data.items.length}</span> : null}
+          </button>
+        </div>
+        <div role="tabpanel" id="panel-signal" aria-labelledby="tab-signal" hidden={tab !== 'signal'}>
+          <Recommendation symbol={symbol} analysis={analysis} ref={recoRef} bare />
+        </div>
+        <div role="tabpanel" id="panel-news" aria-labelledby="tab-news" hidden={tab !== 'news'}>
+          <NewsPanel symbol={symbol} news={news} panelRef={newsRef} bare />
+        </div>
+      </section>
       </div>
 
       <div className="layout-side">

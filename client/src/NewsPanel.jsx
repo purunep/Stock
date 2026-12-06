@@ -76,12 +76,13 @@ export function CatalystLine({ news, onMore }) {
 }
 
 /** Full news card. */
-export default function NewsPanel({ symbol, news, panelRef }) {
+export default function NewsPanel({ symbol, news, panelRef, bare = false }) {
+  const cardCls = bare ? 'news news-bare' : 'card news';
   const { data, error, loading } = news;
 
   if (data && !data.available) {
     return (
-      <section className="card news" ref={panelRef}>
+      <section className={cardCls} ref={panelRef}>
         <h2>News</h2>
         <p className="reco-empty">{data.reason}</p>
       </section>
@@ -93,7 +94,7 @@ export default function NewsPanel({ symbol, news, panelRef }) {
   const items = data?.items || [];
 
   return (
-    <section className={`card news${loading && !data ? ' is-dimmed' : ''}`} ref={panelRef} aria-label={`News for ${symbol}`}>
+    <section className={`${cardCls}${loading && !data ? ' is-dimmed' : ''}`} ref={panelRef} aria-label={`News for ${symbol}`}>
       <div className="news-head">
         <div>
           <h2>News &amp; catalysts</h2>
