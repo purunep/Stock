@@ -598,6 +598,20 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
   });
   const bias = trendRead(legend.filter((l) => show[l.key]), readout?.close);
 
+  // Where the price sits against the nearest support and resistance. Describes the state only:
+  // a 10-year test found breakouts and breakdowns at these zones did no better than random levels.
+  const srRead = (() => {
+    if (!layers.sr || !zones?.zones?.length || quote?.price == null) return null;
+    const p = quote.price;
+    const R = zones.resistance, S = zones.support;
+    const note =
+      'Tested over 10 years on 39 stocks: after price closed above a detected resistance, it kept rising no more often than at random levels, and breakdowns below support were the same. So this marks where the level was crossed, not an order to buy or sell.';
+    if (R && p > R.hi) return { kind: 'up', label: `Above resistance ${fmtPrice(R.mid)} · breakout, not confirmed`, detail: note };
+    if (S && p < S.lo) return { kind: 'down', label: `Below support ${fmtPrice(S.mid)} · breakdown, not confirmed`, detail: note };
+    if (S && R) return { kind: 'mixed', label: `Between support ${fmtPrice(S.mid)} and resistance ${fmtPrice(R.mid)}`, detail: 'Price is inside the range between the nearest zones, so neither a breakout nor a breakdown has happened yet.' };
+    return null;
+  })();
+
   // Layer readouts.
   const isSpike = readout ? spikes.has(readout.time) : false;
   const spikeCount = spikes.size;
@@ -745,6 +759,11 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
         {bias && (
           <span className={'ov-bias ov-bias-' + bias.kind} title={bias.detail}>
             {bias.label}
+          </span>
+        )}
+        {srRead && (
+          <span className={'ov-bias ov-bias-' + srRead.kind} title={srRead.detail}>
+            {srRead.label}
           </span>
         )}
       </div>

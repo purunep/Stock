@@ -251,16 +251,30 @@ export class SupportResistance {
           ctx.stroke();
         }
         ctx.restore();
-        const tag = `${z.role === 'resistance' ? 'R' : z.role === 'support' ? 'S' : 'Zone'} ${z.touches}×${z.flipped ? ' ⇄' : ''}`;
-        const w = ctx.measureText(tag).width + 10;
         const yMid = top + h / 2;
+        const letter = z.role === 'resistance' ? 'R' : z.role === 'support' ? 'S' : '';
+        if (letter) {
+          // Watermark: a large, faint letter that names the band (R or S)
+          ctx.save();
+          ctx.font = '700 ' + Math.round(Math.min(30, Math.max(16, h * 1.1))) + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.3;
+          ctx.textBaseline = 'middle';
+          ctx.fillText(letter, 8, yMid + 1);
+          ctx.restore();
+        }
+        // Small chip: how many times price turned here (⇄ = acted as both)
         ctx.save();
+        ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+        ctx.textBaseline = 'middle';
+        const cap = `${z.touches}×${z.flipped ? ' ⇄' : ''}`;
+        const cw = ctx.measureText(cap).width + 10;
         ctx.fillStyle = color;
-        ctx.globalAlpha = 0.9;
-        ctx.fillRect(6, yMid - 8, w, 16);
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(34, yMid - 8, cw, 16);
         ctx.restore();
         ctx.fillStyle = '#fff';
-        ctx.fillText(tag, 11, yMid + 0.5);
+        ctx.fillText(cap, 39, yMid + 0.5);
       }
     });
   }
