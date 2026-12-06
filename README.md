@@ -197,7 +197,7 @@ Layout: three columns on wide screens (watchlist | chart | gainers and news). Be
 
 ### News and catalysts
 
-`server/src/news.js` fetches the last 7 days of company news from Finnhub, cached per stock for 3 minutes. A local limiter keeps it under 45 calls a minute, below the free plan's 60. Each article is:
+`server/src/news.js` builds the per-stock News tab from two sources and merges them: the last 7 days of company news from Finnhub (cached per stock for 3 minutes; a local limiter keeps it under 45 calls a minute, below the free plan's 60) and Yahoo Finance headlines for that stock (cached 15 seconds, no key needed). Finnhub often lists a Yahoo story late, so Yahoo is what makes a new headline show up within seconds. The page re-checks every 15 seconds while the tab is visible. The same story from both sources is shown once. Each article is:
 
 - **Matched to the company:** it counts as being about the stock only if the ticker or company name is in the headline. Articles that just mention it in the summary are listed after the rest, marked "mentions this stock".
 - **Tagged from its headline** by keyword rules: Bankruptcy / delisting, Share offering, Reverse split, FDA / clinical, Earnings, Guidance, M&A, Analyst rating, Contract / partnership, Legal / regulatory.

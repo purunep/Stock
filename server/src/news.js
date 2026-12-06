@@ -154,12 +154,37 @@ function companyNewsPath(symbol) {
   return `/company-news?symbol=${encodeURIComponent(symbol)}&from=${day(new Date(Date.now() - 7 * 86400_000))}&to=${day(new Date())}`;
 }
 
+// Yahoo headlines for one stock, cached briefly so the per-stock panel, the catalyst line, the
+// analysis and the top-gainer tags can all ask often without each hitting Yahoo.
+const YAHOO_STOCK_TTL_MS = 15_000;
+const yahooStockCache = new Map(); // symbol -> { at, value }
+async function yahooStockArticles(symbol) {
+  const hit = yahooStockCache.get(symbol);
+  if (hit && Date.now() - hit.at < YAHOO_STOCK_TTL_MS) return hit.value;
+  const [rss, search] = await Promise.all([yahooRss([symbol]), yahooSearchNews(symbol)]);
+  const value = [...rss, ...search].map((a) => ({ ...a, datetime: a.time }));
+  yahooStockCache.set(symbol, { at: Date.now(), value });
+  if (yahooStockCache.size > 300) yahooStockCache.delete(yahooStockCache.keys().next().value);
+  return value;
+}
+
+/**
+ * Stock news = Finnhub company news (3-min cache, 60 calls/min on the free plan) merged with
+ * Yahoo's headlines (15-s cache, no key). Finnhub often lists a Yahoo story late, so Yahoo is
+ * what makes a new headline show up within seconds. Without a Finnhub key it is Yahoo only.
+ */
+async function stockArticles(symbol) {
+  const [fin, yahoo] = await Promise.all([
+    newsEnabled() ? finnhub(companyNewsPath(symbol), 3 * 60_000).catch(() => []) : Promise.resolve([]),
+    yahooStockArticles(symbol),
+  ]);
+  return [...yahoo, ...(Array.isArray(fin) ? fin : [])];
+}
+
 export async function getNews(symbol, name) {
   const kind = /-USD$/.test(symbol) ? 'crypto' : 'stock';
-  // Coins have no Finnhub company-news feed: they use the publisher feeds + Yahoo (no key).
-  if (kind === 'stock' && !newsEnabled()) return { available: false, reason: 'News is off: set FINNHUB_API_KEY on the server.' };
   if (kind === 'stock' && !/^[A-Z.]{1,6}$/.test(symbol)) return { available: false, reason: 'News covers US-listed stocks only.' };
-  const raw = kind === 'crypto' ? await coinArticles(symbol) : await finnhub(companyNewsPath(symbol), 3 * 60_000);
+  const raw = kind === 'crypto' ? await coinArticles(symbol) : await stockArticles(symbol);
   const { names } = identifiers(symbol, name);
 
   const seen = new Set();
@@ -167,9 +192,13 @@ export async function getNews(symbol, name) {
   for (const a of Array.isArray(raw) ? raw : []) {
     const headline = String(a.headline || '').trim();
     if (!headline) continue;
+    // Same story from two sources (Yahoo direct and via Finnhub): one entry. Matched by headline
+    // and by id, so the list never holds two rows with the same key.
     const dedupe = headline.toLowerCase().replace(/[^a-z0-9]+/g, ' ').slice(0, 80);
-    if (seen.has(dedupe)) continue;
+    const idKey = a.id != null ? `id:${a.id}` : null;
+    if (seen.has(dedupe) || (idKey && seen.has(idKey))) continue;
     seen.add(dedupe);
+    if (idKey) seen.add(idKey);
     const summary = String(a.summary || '').trim();
     // "About this company" = named in the headline. A name in the summary only is usually a
     // market roundup that mentions it in passing (and its tags describe other companies).

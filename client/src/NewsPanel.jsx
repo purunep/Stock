@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 
-const REFRESH_MS = 3 * 60_000; // server caches news for 3 min
+// The server merges Yahoo headlines (15 s cache) with Finnhub (3 min cache), so a new Yahoo
+// story shows up within about 15-30 s. Paused while the tab is hidden.
+const REFRESH_MS = 15_000;
 
 const TONE = {
   1: { cls: 'tone-up', icon: '▲', word: 'Positive' },
@@ -36,7 +38,10 @@ export function useNews(symbol) {
   useEffect(() => {
     let alive = true;
     const ctrl = new AbortController();
+    let first = true;
     const load = async () => {
+      if (!first && document.visibilityState !== 'visible') return; // background tab: skip
+      first = false;
       try {
         const r = await fetch(`/api/news/${encodeURIComponent(symbol)}`, { signal: ctrl.signal });
         const j = await r.json();
@@ -49,10 +54,14 @@ export function useNews(symbol) {
     setState({ data: null, error: null, loading: true });
     load();
     const t = setInterval(load, REFRESH_MS);
+    // Coming back to the tab: refresh at once instead of waiting for the next tick.
+    const onVisible = () => document.visibilityState === 'visible' && load();
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       alive = false;
       ctrl.abort();
       clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [symbol]);
   return state;
@@ -98,7 +107,10 @@ export default function NewsPanel({ symbol, news, panelRef, bare = false }) {
       <div className="news-head">
         <div>
           <h2>News &amp; catalysts</h2>
-          <div className="reco-sub">Last 7 days · Finnhub · refreshed every 3 min</div>
+          <div className="reco-sub">
+            Last 7 days · Yahoo Finance + Finnhub · checked every 15 s
+            {data?.updatedAt && ` · updated ${new Date(data.updatedAt).toLocaleTimeString()}`}
+          </div>
         </div>
         {c && (
           <div className={`news-cat ${t.cls}`}>
