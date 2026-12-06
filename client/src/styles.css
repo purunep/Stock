@@ -21,6 +21,7 @@
   --ov-vwap: #2a78d6;
   --ov-ema90: #eda100;
   --ov-ema150: #e87ba4;
+  --ov-sma200: #7a5cc4;
   /* Trade zones + volume profile (drawn on the chart canvas) */
   --zone-reward: rgba(12, 163, 12, 0.10);
   --zone-risk: rgba(208, 59, 59, 0.10);
@@ -51,6 +52,7 @@
   --ov-vwap: #3987e5;
   --ov-ema90: #c98500;
   --ov-ema150: #d55181;
+  --ov-sma200: #a28be0;
   --zone-reward: rgba(12, 163, 12, 0.14);
   --zone-risk: rgba(230, 103, 103, 0.14);
   --ext-shade: rgba(255, 255, 255, 0.05);

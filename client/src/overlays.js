@@ -105,4 +105,20 @@ export const OVERLAYS = [
   { key: 'vwap', label: 'VWAP', intradayOnly: true },
   { key: 'ema90', label: 'EMA 90', period: 90 },
   { key: 'ema150', label: 'EMA 150', period: 150 },
+  // Long-term trend guide. Shown on daily ranges only: it needs ~200 days of bars.
+  // A trend line, not a buy/sell signal: the 10-year test found the odds of a rise were the same above and below it.
+  { key: 'sma200', label: 'SMA 200', period: 200, dailyOnly: true, simple: true },
 ];
+
+/** Simple moving average of closes, aligned to bars (null-free: starts at the first full window). */
+export function smaLine(bars, period) {
+  if (bars.length < period) return [];
+  const out = [];
+  let sum = 0;
+  for (let i = 0; i < bars.length; i++) {
+    sum += bars[i].close;
+    if (i >= period) sum -= bars[i - period].close;
+    if (i >= period - 1) out.push({ time: bars[i].time, value: sum / period });
+  }
+  return out;
+}
