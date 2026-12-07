@@ -818,3 +818,11 @@ a.ln-head:hover { text-decoration: underline; }
 .pa-away { color: var(--text-muted); font-size: 12px; }
 .pa-x { margin-left: auto; border: 0; background: transparent; font-size: 18px; line-height: 1; color: var(--text-secondary); padding: 0 6px; }
 .pa-x:hover { color: var(--text-primary); }
+
+/* Gainer risk labels */
+.mover-risk { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.rk { font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 4px; border: 1px solid var(--axis); color: var(--text-secondary); background: var(--wash); cursor: help; white-space: nowrap; }
+.rk-above { color: var(--up-text); border-color: color-mix(in srgb, var(--d-buy) 45%, transparent); }
+.rk-below { color: var(--down-text); border-color: color-mix(in srgb, var(--d-sell) 55%, transparent); }
+.rk-heavy { color: var(--text-primary); border-color: #c98500; background: color-mix(in srgb, #fab219 22%, transparent); }
+.movers-risknote { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; border: 1px solid #c98500; background: color-mix(in srgb, #fab219 14%, transparent); font-size: 12px; color: var(--text-primary); }

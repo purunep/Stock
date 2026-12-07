@@ -146,6 +146,23 @@ export default function TopMovers({ current, onSelect, market = 'stocks', curren
                     {x.catalyst.key === 'none' ? 'No news' : x.catalyst.label}
                   </span>
                 )}
+                {x.risk && (x.risk.trend || x.risk.heavyVolume) && (
+                  <span className="mover-risk">
+                    {x.risk.trend && (
+                      <span
+                        className={`rk rk-${x.risk.trend}`}
+                        title={`${x.risk.trend === 'above' ? 'Above' : 'Below'} its 200-day average by ${Math.abs(x.risk.vs200Pct).toFixed(1)}%. In a 10-year test, gainers above it were up 52.6% of the time after 20 days, against 46.9% below it. That is about the same as an ordinary day, so it is a risk marker, not a prediction.`}
+                      >
+                        {x.risk.trend === 'above' ? '▲ above 200-day' : '▼ below 200-day'}
+                      </span>
+                    )}
+                    {x.risk.heavyVolume && (
+                      <span className="rk rk-heavy" title="Volume is 4 times normal or more. In a 10-year test, about 1 in 3 such gainers fell a further 10% within 20 days.">
+                        very heavy volume
+                      </span>
+                    )}
+                  </span>
+                )}
               </span>
               <span className="mover-px">
                 <span className="mover-chg" title={m.vs}>
@@ -170,6 +187,13 @@ export default function TopMovers({ current, onSelect, market = 'stocks', curren
           </li>
         ))}
       </ol>
+
+      {!crypto && data?.riskNote && !stale && movers.length > 0 && (
+        <p className="movers-risknote" role="note">
+          <strong>Risk:</strong> after a big one-day gain, about 1 in 5 stocks fell another 10% or more within a week.{' '}
+          <span title={data.riskNote}>These labels describe risk; they don't predict the next move.</span>
+        </p>
+      )}
 
       <p className="movers-note">
         {crypto ? (

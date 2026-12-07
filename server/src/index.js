@@ -19,6 +19,7 @@ import { TickHub } from './ticks.js';
 import { loadFx } from './fx.js';
 import { getCryptoMovers, searchCrypto, coinNames, isCryptoSymbol, CRYPTO_DEFAULTS } from './crypto.js';
 import { getNews, getCatalyst, getNewsFeed, newsEnabled, CORE_SYMBOLS } from './news.js';
+import { withRisk, RISK_NOTE } from './gainerRisk.js';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
 // In production hosts (Render, Fly, Heroku…) assign the port via PORT. In dev we use API_PORT
@@ -122,10 +123,15 @@ app.get('/api/movers', async (req, res) => {
     const data = req.query.market === 'crypto' ? await getCryptoMovers(3, { currency: curOf(req) }) : await getTopMovers(3, force);
     // Tag each mover with its news catalyst ("Earnings", "Share offering", "No news"…).
     // Cached per symbol for 3 min, so this is ~3 Finnhub calls per 3 min at most.
+    const crypto = req.query.market === 'crypto';
     const movers = await Promise.all(
-      (data.movers || []).map(async (m) => ({ ...m, catalyst: await getCatalyst(m.symbol, m.name) })),
+      (data.movers || []).map(async (m) => {
+        const tagged = { ...m, catalyst: await getCatalyst(m.symbol, m.name) };
+        // Stocks also get risk labels (200-day trend, very heavy volume). Coins are not covered by that test.
+        return crypto ? tagged : withRisk(tagged);
+      }),
     );
-    res.json({ ...data, movers });
+    res.json({ ...data, movers, ...(crypto ? {} : { riskNote: RISK_NOTE }) });
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }
