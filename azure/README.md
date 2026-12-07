@@ -50,6 +50,10 @@ of the address.
 ## Updating later
 Run the same command again. It reuses the group, plan and app, and uploads the new package.
 
+The script checks that the site is serving the build you just made: every build gives the page's script file a new name, and the script compares that name with what the live site returns. Azure's upload sometimes answers "504 GatewayTimeout" while its deployment service warms up. The script then checks the site and, if the new build is not live after about a minute, sends the package once more. It only says LIVE when the new build is actually being served.
+
+Close the local dev server (the app on localhost) before deploying. On Windows it holds a build tool open, and the build step then fails with "EPERM".
+
 ## Look at the logs
 ```powershell
 az webapp log config --name YOUR-APP-NAME --resource-group rg-stock-live --docker-container-logging filesystem

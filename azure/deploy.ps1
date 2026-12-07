@@ -174,23 +174,58 @@ Write-Host 'Settings applied.'
 
 # ---- 6. upload -------------------------------------------------------------------------
 Step '6. Uploading the package'
-AzMust webapp deploy --name $AppName --resource-group $ResourceGroup --src-path $zip --type zip --clean true --restart true --output none
-Write-Host 'Uploaded.'
+# Azure's deployment service (Kudu) often answers 504 while it warms up, even though the upload
+# arrived. So a failed upload is not the end: retry once, then judge the result by what the site
+# is actually serving. The page's script file name changes with every build, so it is a reliable
+# way to tell the new version from the old one.
+$bundle = $null
+$html = Get-Content (Join-Path $root 'client\dist\index.html') -Raw
+if ($html -match 'assets/(index-[A-Za-z0-9_-]+\.js)') { $bundle = $Matches[1] }
+if (-not $bundle) { Fail 'Could not find the script file name in client\dist\index.html.' }
+
+function Send-Package {
+  $null = Invoke-Az @('webapp', 'deploy', '--name', $AppName, '--resource-group', $ResourceGroup, '--src-path', $zip, '--type', 'zip', '--clean', 'true', '--restart', 'true', '--output', 'none')
+  return ($LASTEXITCODE -eq 0)
+}
+$url = "https://$AppName.azurewebsites.net"
+function Live-Bundle {
+  try { $p = (Invoke-WebRequest "$url/" -UseBasicParsing -TimeoutSec 30).Content; if ($p -match 'assets/(index-[A-Za-z0-9_-]+\.js)') { return $Matches[1] } } catch { }
+  return $null
+}
+
+$sent = Send-Package
+if ($sent) { Write-Host 'Upload finished.' }
+else {
+  Write-Host 'Azure reported an error on the upload (often a timeout in its deployment service). Checking what the site is serving...' -ForegroundColor Yellow
+}
 
 # ---- 7. check --------------------------------------------------------------------------
 Step '7. Checking the site'
-$url = "https://$AppName.azurewebsites.net"
+$retried = $false
 $ok = $false
-for ($i = 1; $i -le 18; $i++) {
-  try {
-    $r = Invoke-RestMethod "$url/api/health" -TimeoutSec 30
-    if ($r.ok) { $ok = $true; break }
-  } catch { Start-Sleep -Seconds 10 }
+for ($i = 1; $i -le 24; $i++) {
+  $live = Live-Bundle
+  if ($live -eq $bundle) {
+    try { $r = Invoke-RestMethod "$url/api/health" -TimeoutSec 30; if ($r.ok) { $ok = $true; break } } catch { }
+  }
+  # If the new build is not live after about a minute and the upload had failed, send it once more.
+  if (-not $retried -and -not $sent -and $i -eq 6) {
+    Write-Host 'The new version is not live yet. Sending the package once more...' -ForegroundColor Yellow
+    $retried = $true
+    $sent = Send-Package
+  }
+  Start-Sleep -Seconds 10
 }
+
 if ($ok) {
-  Write-Host "`nLIVE: $url" -ForegroundColor Green
+  Write-Host "`nLIVE: $url  (serving $bundle, the build you just made)" -ForegroundColor Green
   Write-Host 'Open it, then check that the live price updates and that news loads.'
 } else {
-  Write-Host "`nThe site did not answer /api/health within about 3 minutes." -ForegroundColor Yellow
+  $live = Live-Bundle
+  Write-Host "`nThe site is NOT serving the new build yet." -ForegroundColor Red
+  Write-Host "  new build : $bundle"
+  Write-Host "  live site : $(if ($live) { $live } else { 'no answer' })"
   Write-Host "Read the log: az webapp log tail --name $AppName --resource-group $ResourceGroup"
+  Write-Host 'Run this script again; it is safe to repeat.'
+  exit 1
 }
