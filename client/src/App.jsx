@@ -10,6 +10,7 @@ import NewsPanel, { CatalystLine, useNews } from './NewsPanel.jsx';
 import LiveNews from './LiveNews.jsx';
 import PriceStrip from './PriceStrip.jsx';
 import JustIn from './JustIn.jsx';
+import ErrorBoundary from './ErrorBoundary.jsx';
 import { LivePrice, StreamBadge } from './LivePrice.jsx';
 import WatchlistPanel from './WatchlistPanel.jsx';
 import { useWatchlist } from './useWatchlist.js';
@@ -180,11 +181,15 @@ export default function App() {
 
       <PriceStrip symbol={symbol} quote={quote} loading={loading} bus={bus} />
       {/* The newest headline for this symbol, only while it is under 30 minutes old. */}
-      <JustIn symbol={symbol} news={news} onMore={() => openTab('news')} />
+      <ErrorBoundary name="The headline" resetKey={symbol}>
+        <JustIn symbol={symbol} news={news} onMore={() => openTab('news')} />
+      </ErrorBoundary>
 
       <div className="layout">
       <div className="layout-left">
-        <WatchlistPanel watchlist={watchlist} current={symbol} onSelect={setSymbol} market={market} currency={currency} />
+        <ErrorBoundary name="The watchlist" resetKey={market}>
+          <WatchlistPanel watchlist={watchlist} current={symbol} onSelect={setSymbol} market={market} currency={currency} />
+        </ErrorBoundary>
       </div>
       <div className="layout-main">
       <main className="card">
@@ -257,21 +262,23 @@ export default function App() {
           </div>
         </section>
 
-        <TradeBar
-          analysis={analysis.data?.symbol === symbol ? analysis : { data: null, loading: true, error: null }}
-          livePrice={!loading ? quote?.extPrice ?? quote?.price : null}
-          onDetails={() => openTab('signal')}
-          alertOn={alertPrefs.on}
-          onToggleAlert={() => setAlertPref({ on: !alertPrefs.on })}
-          alertHold={alertPrefs.hold}
-          onToggleHold={() => setAlertPref({ hold: !alertPrefs.hold })}
-          alert={sigAlert.alert}
-          onDismissAlert={sigAlert.dismiss}
-          priceAlerts={priceAlerts}
-          fractional={crypto}
-          unit={crypto ? displaySymbol(symbol) : 'shares'}
-          currencyLabel={currencySign(crypto ? currency : 'USD') || '$'}
-        />
+        <ErrorBoundary name="The trade bar" resetKey={symbol}>
+          <TradeBar
+            analysis={analysis.data?.symbol === symbol ? analysis : { data: null, loading: true, error: null }}
+            livePrice={!loading ? quote?.extPrice ?? quote?.price : null}
+            onDetails={() => openTab('signal')}
+            alertOn={alertPrefs.on}
+            onToggleAlert={() => setAlertPref({ on: !alertPrefs.on })}
+            alertHold={alertPrefs.hold}
+            onToggleHold={() => setAlertPref({ hold: !alertPrefs.hold })}
+            alert={sigAlert.alert}
+            onDismissAlert={sigAlert.dismiss}
+            priceAlerts={priceAlerts}
+            fractional={crypto}
+            unit={crypto ? displaySymbol(symbol) : 'shares'}
+            currencyLabel={currencySign(crypto ? currency : 'USD') || '$'}
+          />
+        </ErrorBoundary>
 
         <CatalystLine news={news} onMore={() => openTab('news')} />
 
@@ -293,21 +300,23 @@ export default function App() {
           </div>
         </div>
 
-        <StockChart
-          bars={bars}
-          warmup={warmup}
-          resetSeq={resetSeq}
-          quote={quote}
-          chartType={chartType}
-          range={range}
-          dark={dark}
-          dimmed={loading}
-          bus={bus}
-          plan={analysis.data?.symbol === symbol ? analysis.data.plan : null}
-          zones={analysis.data?.symbol === symbol ? analysis.data.zones : null}
-          alertLevels={priceAlerts.mine}
-          extended={analysis.data?.symbol === symbol ? analysis.data.live?.intraday?.extended : null}
-        />
+        <ErrorBoundary name="The chart" resetKey={`${symbol}:${range}:${chartType}:${currency}`}>
+          <StockChart
+            bars={bars}
+            warmup={warmup}
+            resetSeq={resetSeq}
+            quote={quote}
+            chartType={chartType}
+            range={range}
+            dark={dark}
+            dimmed={loading}
+            bus={bus}
+            plan={analysis.data?.symbol === symbol ? analysis.data.plan : null}
+            zones={analysis.data?.symbol === symbol ? analysis.data.zones : null}
+            alertLevels={priceAlerts.mine}
+            extended={analysis.data?.symbol === symbol ? analysis.data.live?.intraday?.extended : null}
+          />
+        </ErrorBoundary>
 
         {quote && !loading && (
           <dl className="stats">
@@ -338,7 +347,9 @@ export default function App() {
       </div>
 
       <div className="layout-side">
-        <TopMovers current={symbol} onSelect={setSymbol} market={market} currency={currency} watchlist={watchlist} />
+        <ErrorBoundary name="Top gainers" resetKey={market}>
+          <TopMovers current={symbol} onSelect={setSymbol} market={market} currency={currency} watchlist={watchlist} />
+        </ErrorBoundary>
         <LiveNews
           symbols={[symbol, ...watchlist.list, ...M.picks].filter((s, i, a) => a.indexOf(s) === i).slice(0, 15)}
           current={symbol}

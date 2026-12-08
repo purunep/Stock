@@ -850,3 +850,9 @@ a.justin-head:hover { text-decoration: underline; }
 .justin-more { flex: none; border: 0; background: transparent; padding: 0 4px; color: var(--text-secondary); font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .justin-more:hover { color: var(--text-primary); }
 @media (max-width: 720px) { .justin { flex-wrap: wrap; } .justin-head { flex-basis: 100%; white-space: normal; } }
+
+/* A panel that hit an error: a small notice instead of a blank page */
+.eb { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 12px 14px; margin: 0 0 12px; border-radius: 10px; border: 1px solid var(--down-text); background: color-mix(in srgb, var(--d-sell) 8%, transparent); font-size: 13px; }
+.eb-msg { color: var(--text-secondary); font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
+.eb-retry { border: 1px solid var(--border); background: var(--surface-1); border-radius: 6px; padding: 3px 10px; font-size: 12px; font-weight: 600; color: var(--text-primary); }
+.eb-retry:hover { background: var(--wash); }

@@ -32,6 +32,12 @@ Data comes from Yahoo Finance's public endpoints, so no API key is needed. Some 
 
 Two ways to host it, both from this repo: `render.yaml` for Render (push to GitHub, then New > Blueprint), and `azuredeploy.ps1` for Azure App Service (see `azureREADME.md`).
 
+## If a part of the page breaks
+
+Each main part (chart, trade bar, watchlist, top gainers, the "Just in" line) has its own error guard. If one of them hits an error, it shows a short notice with a **Retry** button and the rest of the page keeps working, instead of the whole page going white. Switching symbol also brings it back.
+
+A blank page used to happen when the live trade stream had drawn a newer candle than the latest poll: the poll then tried to write an older bar, and the chart library throws "Cannot update oldest data" on that. The chart now never writes a bar older than its newest one, and never moves its newest time backwards.
+
 ## Run it
 
 Requires Node 20 or later.

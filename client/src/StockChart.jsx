@@ -314,21 +314,31 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
       seededRef.current = { seq: resetSeq, lastTime, type: chartType };
     } else {
       // On a tick only the forming bar changes (and maybe new bars appear).
-      // update() may only touch the latest bar or append, so start at the last drawn time.
+      // update() may only touch the latest bar or append: the chart library THROWS on an older bar
+      // ("Cannot update oldest data"), and a throw here blanks the whole page. The newest bar on
+      // the chart can be one the live trade stream drew AFTER this poll was taken, so the poll's
+      // own last bar is not a safe "newest". Only bars at or after the chart's newest are written.
+      const drawn = seeded.lastTime ?? -Infinity;
       let i = shifted.length - 1;
-      while (i > 0 && shifted[i - 1].time >= seeded.lastTime) i--;
+      while (i > 0 && shifted[i - 1].time >= drawn) i--;
       // While live trades are flowing, the forming candle belongs to the live stream: Yahoo's
       // copy of it has a drifting "open" and a close that lags by seconds, so writing it
       // here would make the candle flicker between the two.
       const lc = liveRef.current;
       const streaming = lc?.bar && Date.now() - lc.lastTradeAt < 15_000 ? lc.bar.time + offset : null;
       for (; i < shifted.length; i++) {
-        if (shifted[i].time < seeded.lastTime) continue;
-        if (shifted[i].time === streaming) continue;
-        price.update(toPrice(shifted[i]));
-        vol.update(toVol(shifted[i]));
+        const t = shifted[i].time;
+        if (t < drawn) continue; // older than what is on the chart: skip, never throw
+        if (t === streaming) continue;
+        try {
+          price.update(toPrice(shifted[i]));
+          vol.update(toVol(shifted[i]));
+        } catch {
+          // the series was replaced or reset mid-update; the next snapshot re-seeds it
+        }
       }
-      seeded.lastTime = lastTime;
+      // Never move the newest drawn time backwards (the live candle may be ahead of this poll).
+      seeded.lastTime = Math.max(drawn, lastTime);
     }
   }, [bars, resetSeq, chartType, offset, dark, dimmed]);
 
