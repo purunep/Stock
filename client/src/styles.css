@@ -826,3 +826,27 @@ a.ln-head:hover { text-decoration: underline; }
 .rk-below { color: var(--down-text); border-color: color-mix(in srgb, var(--d-sell) 55%, transparent); }
 .rk-heavy { color: var(--text-primary); border-color: #c98500; background: color-mix(in srgb, #fab219 22%, transparent); }
 .movers-risknote { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; border: 1px solid #c98500; background: color-mix(in srgb, #fab219 14%, transparent); font-size: 12px; color: var(--text-primary); }
+
+/* Watchlist sort */
+.wl-sort { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--text-muted); }
+.wl-sort select {
+  flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1);
+  color: var(--text-primary); font: inherit; font-size: 12px;
+}
+.wl-sort select:focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
+
+/* "Just in": a fresh headline for the symbol, right under the top price strip */
+.justin {
+  display: flex; align-items: baseline; gap: 4px 12px; margin: -6px 0 14px; padding: 7px 14px; font-size: 13px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+}
+.justin-tag { flex: none; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #fff; background: var(--d-sell); padding: 1px 7px; border-radius: 4px; }
+.justin-head { min-width: 0; flex: 1 1 auto; color: var(--text-primary); font-weight: 600; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+a.justin-head:hover { text-decoration: underline; }
+.justin-icon { font-size: 10px; }
+.justin-up .justin-icon { color: var(--up-text); }
+.justin-down .justin-icon { color: var(--down-text); }
+.justin-meta { flex: none; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.justin-more { flex: none; border: 0; background: transparent; padding: 0 4px; color: var(--text-secondary); font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.justin-more:hover { color: var(--text-primary); }
+@media (max-width: 720px) { .justin { flex-wrap: wrap; } .justin-head { flex-basis: 100%; white-space: normal; } }

@@ -9,6 +9,7 @@ import TopMovers from './TopMovers.jsx';
 import NewsPanel, { CatalystLine, useNews } from './NewsPanel.jsx';
 import LiveNews from './LiveNews.jsx';
 import PriceStrip from './PriceStrip.jsx';
+import JustIn from './JustIn.jsx';
 import { LivePrice, StreamBadge } from './LivePrice.jsx';
 import WatchlistPanel from './WatchlistPanel.jsx';
 import { useWatchlist } from './useWatchlist.js';
@@ -178,6 +179,8 @@ export default function App() {
       </header>
 
       <PriceStrip symbol={symbol} quote={quote} loading={loading} bus={bus} />
+      {/* The newest headline for this symbol, only while it is under 30 minutes old. */}
+      <JustIn symbol={symbol} news={news} onMore={() => openTab('news')} />
 
       <div className="layout">
       <div className="layout-left">

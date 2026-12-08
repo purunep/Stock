@@ -1,6 +1,26 @@
 import { useEffect, useState } from 'react';
 import SearchBox from './SearchBox.jsx';
 import { fmtPrice, fmtPct, displaySymbol } from './format.js';
+import { SORT_MODES, sortWatchlist } from './watchlistSort.js';
+
+// The chosen sort is remembered per market (stocks and coins keep their own).
+const SORT_KEY = 'watchlist.sort.v1';
+const loadSort = (market) => {
+  try {
+    const v = JSON.parse(localStorage.getItem(SORT_KEY) || '{}')[market];
+    return SORT_MODES.some((m) => m.key === v) ? v : 'custom';
+  } catch {
+    return 'custom';
+  }
+};
+const saveSort = (market, mode) => {
+  try {
+    const all = JSON.parse(localStorage.getItem(SORT_KEY) || '{}');
+    localStorage.setItem(SORT_KEY, JSON.stringify({ ...all, [market]: mode }));
+  } catch {
+    /* private mode: the choice lasts for this visit only */
+  }
+};
 
 const REFRESH_MS = 10_000;
 
@@ -44,6 +64,16 @@ export default function WatchlistPanel({ watchlist, current, onSelect, market = 
   const quotes = useQuotes(list, currency);
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState('');
+  const [sort, setSort] = useState(() => loadSort(market));
+  // A market switch loads that market's own sort choice.
+  useEffect(() => setSort(loadSort(market)), [market]);
+  const chooseSort = (mode) => {
+    setSort(mode);
+    saveSort(market, mode);
+  };
+  // What is shown. The saved list (the order set with Edit) is never changed by sorting.
+  const shown = sortWatchlist(list, quotes, sort);
+  const sorted = sort !== 'custom';
 
   const onAdd = (symbol) => {
     const s = symbol.toUpperCase();
@@ -83,6 +113,18 @@ export default function WatchlistPanel({ watchlist, current, onSelect, market = 
         placeholder={market === 'crypto' ? 'Add coin (e.g. SOL, Pepe)' : 'Add symbol (e.g. PLTR, Apple)'}
         label="Add a symbol to your watchlist"
       />
+      {list.length > 1 && (
+        <label className="wl-sort">
+          <span>Sort</span>
+          <select value={sort} onChange={(e) => chooseSort(e.target.value)} aria-label="Sort the watchlist">
+            {SORT_MODES.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {notice && (
         <p className="wl-notice" role="status">
           {notice}
@@ -93,7 +135,8 @@ export default function WatchlistPanel({ watchlist, current, onSelect, market = 
         <p className="wl-empty">Your list is empty. Search above to add {market === 'crypto' ? 'a coin' : 'a stock or ETF'}.</p>
       ) : (
         <ul className="wl-list">
-          {list.map((s, i) => {
+          {shown.map((s) => {
+            const i = list.indexOf(s); // position in the saved order, which the arrows change
             const q = quotes[s];
             const chg = q?.changePct;
             const dir = chg == null ? 'flat' : chg > 0 ? 'up' : chg < 0 ? 'down' : 'flat';
@@ -118,10 +161,10 @@ export default function WatchlistPanel({ watchlist, current, onSelect, market = 
                 </button>
                 {editing && (
                   <span className="wl-tools">
-                    <button onClick={() => move(s, -1)} disabled={i === 0} aria-label={`Move ${s} up`} title="Move up">
+                    <button onClick={() => move(s, -1)} disabled={sorted || i === 0} aria-label={`Move ${s} up`} title={sorted ? 'Switch Sort to My order to move symbols' : 'Move up'}>
                       ↑
                     </button>
-                    <button onClick={() => move(s, 1)} disabled={i === list.length - 1} aria-label={`Move ${s} down`} title="Move down">
+                    <button onClick={() => move(s, 1)} disabled={sorted || i === list.length - 1} aria-label={`Move ${s} down`} title={sorted ? 'Switch Sort to My order to move symbols' : 'Move down'}>
                       ↓
                     </button>
                     <button className="wl-del" onClick={() => remove(s)} aria-label={`Remove ${s}`} title="Remove">
@@ -136,7 +179,7 @@ export default function WatchlistPanel({ watchlist, current, onSelect, market = 
       )}
 
       <p className="wl-foot">
-        {list.length}/{max} · saved in this browser · prices refresh every 10 s
+        {list.length}/{max} · saved in this browser · prices refresh every 10 s{sorted && editing ? ' · arrows work in My order' : ''}
       </p>
     </aside>
   );
