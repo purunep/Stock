@@ -76,6 +76,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Medium screens: watchlist + main, right rail drops below */
 @media (max-width: 1300px) {
   .layout { grid-template-columns: 220px minmax(0, 1fr); }
+  /* The right rail is full width below here, so a pinned watchlist would slide over it. */
+  .layout-left { position: static; }
   .layout-side { grid-column: 1 / -1; position: static; }
 }
 /* Small screens: one column — watchlist, then gainers/news, then the chart */
@@ -579,14 +581,13 @@ a.news-item:hover .news-title { text-decoration: underline; }
 .wl-price { font-size: 13px; font-weight: 600; }
 .wl-chg { font-size: 11px; font-weight: 600; }
 .wl-ext { font-size: 10px; color: var(--text-muted); }
-.wl-tools { display: flex; align-items: center; gap: 2px; padding-right: 4px; }
-.wl-tools button {
-  width: 24px; height: 24px; border: 1px solid var(--border); background: var(--surface-1); border-radius: 5px;
-  font-size: 12px; line-height: 1; color: var(--text-secondary);
+.wl-del {
+  align-self: center; flex: none; width: 24px; height: 24px; margin-right: 4px; border: 0; background: transparent;
+  border-radius: 5px; font-size: 12px; line-height: 1; color: var(--text-muted); opacity: 0;
 }
-.wl-tools button:hover:not(:disabled) { background: var(--wash); color: var(--text-primary); }
-.wl-tools button:disabled { opacity: 0.35; cursor: default; }
-.wl-tools .wl-del:hover { color: var(--down-text); border-color: var(--down-text); }
+.wl-list li:hover .wl-del, .wl-del:focus-visible { opacity: 1; }
+.wl-del:hover { background: var(--wash); color: var(--down-text); }
+@media (hover: none) { .wl-del { opacity: 1; } }
 .wl-foot { margin: 12px 0 0; font-size: 11px; color: var(--text-muted); }
 
 /* Star next to the symbol: add/remove from watchlist */
@@ -827,14 +828,6 @@ a.ln-head:hover { text-decoration: underline; }
 .rk-heavy { color: var(--text-primary); border-color: #c98500; background: color-mix(in srgb, #fab219 22%, transparent); }
 .movers-risknote { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; border: 1px solid #c98500; background: color-mix(in srgb, #fab219 14%, transparent); font-size: 12px; color: var(--text-primary); }
 
-/* Watchlist sort */
-.wl-sort { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--text-muted); }
-.wl-sort select {
-  flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1);
-  color: var(--text-primary); font: inherit; font-size: 12px;
-}
-.wl-sort select:focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
-
 /* "Just in": a fresh headline for the symbol, right under the top price strip */
 .justin {
   display: flex; align-items: baseline; gap: 4px 12px; margin: -6px 0 14px; padding: 7px 14px; font-size: 13px;
@@ -856,3 +849,75 @@ a.justin-head:hover { text-decoration: underline; }
 .eb-msg { color: var(--text-secondary); font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
 .eb-retry { border: 1px solid var(--border); background: var(--surface-1); border-radius: 6px; padding: 3px 10px; font-size: 12px; font-weight: 600; color: var(--text-primary); }
 .eb-retry:hover { background: var(--wash); }
+
+/* "Breaking": the newest headline overall, at the very top, only while under 2 minutes old */
+.breaking {
+  display: flex; align-items: baseline; gap: 4px 12px; margin: 0 0 12px; padding: 7px 14px; font-size: 13px;
+  background: var(--surface-1); border: 1px solid var(--d-sell); border-radius: 10px; overflow: hidden;
+}
+.breaking-tag { flex: none; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #fff; background: var(--d-sell); padding: 1px 7px; border-radius: 4px; }
+.breaking-sym { flex: none; border: 0; background: var(--wash); padding: 1px 6px; border-radius: 4px; font-size: 12px; font-weight: 700; color: var(--text-primary); }
+.breaking-head { min-width: 0; flex: 1 1 auto; color: var(--text-primary); font-weight: 600; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+a.breaking-head:hover { text-decoration: underline; }
+.breaking-meta { flex: none; color: var(--text-muted); font-size: 12px; }
+
+/* Why the label says what it says: price trend and analysts shown separately */
+.sig-sub { font-size: 11px; font-weight: 600; opacity: 0.85; margin-left: 6px; }
+.why { margin: 10px 0 4px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); font-size: 13px; }
+.why-row { display: flex; align-items: baseline; gap: 10px; padding: 2px 0; }
+.why-k { flex: none; width: 82px; color: var(--text-muted); font-size: 12px; }
+.why-v { font-weight: 700; }
+.why-n { color: var(--text-muted); font-size: 12px; }
+.why-reason { margin: 6px 0 0; font-size: 12px; color: var(--text-secondary); }
+
+/* TSX tab */
+.tsx-label { margin-left: 6px; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: var(--d-buy); color: #fff; vertical-align: 1px; }
+.tsx-picks { margin-bottom: 14px; }
+
+/* Market context: the backdrop for the stock on screen, right under its price strip */
+.mctx {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: -6px 0 12px; padding: 7px 14px; font-size: 12px;
+  color: var(--text-secondary); background: var(--surface-1); border: 1px solid var(--border); border-left-width: 4px; border-radius: 10px;
+}
+.mctx-up { border-left-color: var(--up-text); }
+.mctx-down { border-left-color: var(--down-text); }
+.mctx-flat { border-left-color: var(--text-muted); }
+.mctx-load { color: var(--text-muted); }
+.mctx-tag { font-weight: 700; color: var(--text-primary); font-size: 13px; }
+.mctx-item { display: inline-flex; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; }
+.mctx-item strong { color: var(--text-primary); }
+.mctx-item strong.delta-up { color: var(--up-text); }
+.mctx-item strong.delta-down { color: var(--down-text); }
+.mctx-trend { color: var(--text-muted); font-size: 11px; }
+.mctx-advice { flex-basis: 100%; color: var(--text-primary); font-weight: 600; }
+
+/* Pre-market news movers */
+.premkt { margin-bottom: 14px; }
+.premkt-row { width: 100%; display: grid; grid-template-columns: 22px 1fr auto; gap: 4px 10px; align-items: start; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-1); }
+.premkt-row.is-on { box-shadow: inset 3px 0 0 var(--text-primary); }
+.premkt-id { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; border: 0; background: transparent; padding: 0; text-align: left; }
+.premkt-when { font-size: 10px; font-weight: 500; color: var(--text-muted); }
+.premkt-body { grid-column: 2 / 4; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.premkt-lean { align-self: flex-start; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 4px; border: 1px solid var(--border); }
+.premkt-lean.lean-up { color: var(--up-text); border-color: var(--up-text); }
+.premkt-lean.lean-down { color: var(--down-text); border-color: var(--down-text); }
+.premkt-lean.lean-mixed { color: #8a5a00; border-color: #c98500; }
+.premkt-note { font-size: 11px; color: var(--text-muted); }
+
+/* Minimize / expand a section. The button sits in the card's top-right corner. */
+.card, .detail { position: relative; }
+.collapse-btn {
+  position: absolute; top: 8px; right: 8px; z-index: 2; width: 26px; height: 26px; padding: 0; border-radius: 7px;
+  border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary); font-size: 16px; line-height: 1; font-weight: 700;
+}
+.collapse-btn:hover { background: var(--wash); color: var(--text-primary); }
+.collapse-btn:focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
+/* Minimized: keep only the title row (the first heading block); hide everything after it. */
+.card.is-collapsed { padding-bottom: 12px; }
+.card.is-collapsed > :not(.collapse-btn):not(.movers-head):not(.wl-head):not(.detail-tabs):not(.quote) { display: none; }
+.card.is-collapsed > .movers-head { margin-bottom: 0; padding-right: 34px; }
+.card.is-collapsed > .movers-head .movers-sub { display: none; }
+.card.is-collapsed > .wl-head { margin-bottom: 0; }
+.card.is-collapsed > .detail-tabs { margin-bottom: 0; border-bottom: 0; padding-right: 34px; }
+.card.is-collapsed > .quote { margin-bottom: 0; padding-right: 34px; }
+.card.is-collapsed > .quote .quote-meta, .card.is-collapsed > .quote .updated { display: none; }

@@ -11,7 +11,7 @@ import {
 import { fmtPrice, fmtVolume, fmtTime, priceDigits } from './format.js';
 import { emaLine, smaLine, vwapLine, obvLine, volumeSpikes, OVERLAYS } from './overlays.js';
 import { TradeZones, VolumeProfile, SessionShade, SupportResistance, LineTag, buildProfile } from './primitives.js';
-import { LiveCandle, BAR_SECONDS } from './liveCandle.js';
+import { LiveCandle, BAR_SECONDS, easeBar } from './liveCandle.js';
 
 // Optional chart layers (toggled from the legend, remembered across visits).
 const LAYER_PREF_KEY = 'layers.v1';
@@ -357,6 +357,7 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
   // Keep the live candle in step with the polled data. A new snapshot (new symbol / range)
   // replaces it outright; a routine poll only merges, so the streamed close isn't dragged back.
   const liveSeqRef = useRef(-1);
+  const snapRef = useRef(false); // set when the live candle is re-seeded: paint it as-is, no easing
   const drawLiveRef = useRef(null);
   useEffect(() => {
     if (!bars.length || dimmed) return;
@@ -364,6 +365,7 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     if (liveSeqRef.current !== resetSeq) {
       liveSeqRef.current = resetSeq;
       liveRef.current.reset(last);
+      snapRef.current = true;
     } else {
       liveRef.current.syncPoll(last);
       // The poll just redrew the forming candle with its (slightly stale) close: put the
@@ -377,29 +379,41 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     let raf = 0;
     let dirty = false;
     let isNew = false;
+    const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let shown = null; // the candle as painted (eases toward the real one)
     const draw = () => {
       raf = 0;
       if (!dirty) return;
       dirty = false;
       const price = priceRef.current;
       const vol = volRef.current;
-      const b = liveRef.current.bar;
-      if (!price || !vol || !b || seededRef.current.seq < 0) return;
+      const real = liveRef.current.bar;
+      if (!price || !vol || !real || seededRef.current.seq < 0) return;
       const { offset: off } = rangeRef.current;
+      const step = easeBar(shown, real, { snap: snapRef.current || reduceMotion });
+      snapRef.current = false;
+      shown = step.bar;
+      const b = shown;
       const t = b.time + off;
       try {
         price.update(chartTypeRef.current === 'candle' ? { time: t, open: b.open, high: b.high, low: b.low, close: b.close } : { time: t, value: b.close });
         const c = seriesColors();
-        vol.update({ time: t, value: b.volume, color: b.close >= b.open ? c.volUp : c.volDown });
+        vol.update({ time: t, value: real.volume, color: b.close >= b.open ? c.volUp : c.volDown });
         seededRef.current.lastTime = Math.max(seededRef.current.lastTime ?? 0, t);
       } catch {
         /* the series was replaced mid-frame; the next poll re-seeds it */
+        shown = null;
       }
       if (isNew) {
         isNew = false;
         // Keep the newest candle in view when the user is looking at the live edge.
         const ts = chartRef.current?.timeScale();
         if (ts && ts.scrollPosition() > -2) ts.scrollToRealTime();
+      }
+      // Still moving toward the real candle: paint the next frame.
+      if (!step.settled && !raf) {
+        dirty = true;
+        raf = requestAnimationFrame(draw);
       }
     };
     const onTick = (msg) => {

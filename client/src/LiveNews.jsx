@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useCollapse, CollapseButton } from './collapse.jsx';
 import { displaySymbol } from './format.js';
 
 const REFRESH_MS = 5_000; // the server's news poller runs every 5 s; requests read its pool
@@ -20,6 +21,7 @@ const ago = (sec) => {
  */
 export default function LiveNews({ symbols, current, onSelect, market = 'stocks' }) {
   const [state, setState] = useState({ data: null, error: null });
+  const [collapsed, toggle] = useCollapse('livenews');
   const seen = useRef(new Set()); // headline ids already shown once
   const [fresh, setFresh] = useState(new Set());
   const [, tick] = useState(0); // re-render every 30 s so "5m ago" stays right
@@ -89,7 +91,8 @@ export default function LiveNews({ symbols, current, onSelect, market = 'stocks'
   const items = (data?.items || []).slice(0, SHOW);
 
   return (
-    <aside className="card livenews" aria-label={`Latest ${noun} news`}>
+    <aside className={`card livenews${collapsed ? ' is-collapsed' : ''}`} aria-label={`Latest ${noun} news`}>
+      <CollapseButton collapsed={collapsed} onToggle={toggle} label="latest news" />
       <div className="movers-head">
         <h2>
           Latest {noun} news

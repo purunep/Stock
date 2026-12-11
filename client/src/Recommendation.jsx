@@ -39,13 +39,31 @@ const Recommendation = forwardRef(function Recommendation({ symbol, analysis, ba
           <h2>Buy / Sell signal</h2>
           <div className="reco-sub">Based on {data.basis}</div>
         </div>
-        <div className={`verdict verdict-${live.verdictKey}`}>
-          <span className="verdict-label">{live.verdict}</span>
-          <span className="verdict-conf">
-            Live now · daily view: {data.verdict}
-          </span>
+        <div className={`verdict verdict-${data.view?.key ?? live.verdictKey}`}>
+          <span className="verdict-label">{data.view?.label ?? live.verdict}</span>
+          <span className="verdict-conf">Live now</span>
         </div>
       </div>
+
+      {data.view && (
+        <div className="why" role="note">
+          <div className="why-row">
+            <span className="why-k">Price trend</span>
+            <span className="why-v">{data.view.trend.label}</span>
+            <span className="why-n">from price action only</span>
+          </div>
+          <div className="why-row">
+            <span className="why-k">Analysts</span>
+            <span className="why-v">{data.view.analysts ? data.view.analysts.label : 'None'}</span>
+            <span className="why-n">
+              {data.view.analysts
+                ? `${data.view.analysts.mean.toFixed(1)} of 5${data.view.analysts.count ? `, ${data.view.analysts.count} analysts` : ''}`
+                : 'no analyst ratings for this one'}
+            </span>
+          </div>
+          <p className="why-reason">{data.view.reason}</p>
+        </div>
+      )}
 
       <Gauge score={live.score} />
 

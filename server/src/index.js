@@ -18,6 +18,9 @@ import { analyse } from './analysis.js';
 import { TickHub } from './ticks.js';
 import { loadFx } from './fx.js';
 import { getCryptoMovers, searchCrypto, coinNames, isCryptoSymbol, CRYPTO_DEFAULTS } from './crypto.js';
+import { getPremarket } from './premarket.js';
+import { getMarketContext } from './context.js';
+import { getTsxTrending, getTsxPicks } from './tsx.js';
 import { getNews, getCatalyst, getNewsFeed, newsEnabled, CORE_SYMBOLS } from './news.js';
 import { withRisk, RISK_NOTE } from './gainerRisk.js';
 
@@ -139,6 +142,22 @@ app.get('/api/movers', async (req, res) => {
 
 // Live market news: newest symbol-tagged headlines across the user's watchlist, the current
 // top gainers and the biggest US companies. ?symbols=AAPL,TSLA (max 15) = the user's list.
+app.get('/api/tsx/trending', async (_req, res) => {
+  try {
+    res.json(await getTsxTrending(8));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
+app.get('/api/tsx/picks', async (_req, res) => {
+  try {
+    res.json(await getTsxPicks(5));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
 app.get('/api/news-feed', async (req, res) => {
   const crypto = req.query.market === 'crypto';
   const watch = String(req.query.symbols || '')
@@ -185,6 +204,25 @@ app.get('/api/news/:symbol', async (req, res) => {
       ? (await coinNames()).get(sym) || (await getChart(sym, '1d').then((d) => d.quote.name).catch(() => ''))
       : await getChart(sym, '1d').then((d) => d.quote.name).catch(() => '');
     res.json(await getNews(sym, name));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
+app.get('/api/premarket', async (req, res) => {
+  const watch = String(req.query.symbols || '').toUpperCase().split(',').map((s) => s.trim()).filter((s) => /^[A-Z.]{1,6}$/.test(s)).slice(0, 15);
+  try {
+    res.json(await getPremarket(watch));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
+app.get('/api/context/:symbol', async (req, res) => {
+  const { symbol } = req.params;
+  if (!isValidSymbol(symbol)) return res.status(400).json({ error: 'Invalid symbol' });
+  try {
+    res.json(await getMarketContext(symbol));
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }

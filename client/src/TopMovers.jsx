@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useCollapse, CollapseButton } from './collapse.jsx';
 import { fmtPrice, fmtPct, fmtVolume, currencySign, displaySymbol } from './format.js';
 
 // The server re-prices the leaders every 2 s in pre-market / after hours (when moves are fast
@@ -37,6 +38,7 @@ const MODE = {
 export default function TopMovers({ current, onSelect, market = 'stocks', currency = 'USD', watchlist }) {
   const [state, setState] = useState({ data: null, error: null });
   const crypto = market === 'crypto';
+  const [collapsed, toggle] = useCollapse('movers');
 
   useEffect(() => {
     setState({ data: null, error: null }); // a market switch must not show the other market's list
@@ -90,7 +92,8 @@ export default function TopMovers({ current, onSelect, market = 'stocks', curren
   const sub = data && !data.live && extended ? 'Last after-hours session · market closed' : m.sub;
 
   return (
-    <aside className="card movers" aria-label={m.title}>
+    <aside className={`card movers${collapsed ? ' is-collapsed' : ''}`} aria-label={m.title}>
+      <CollapseButton collapsed={collapsed} onToggle={toggle} label="top gainers" />
       <div className="movers-head">
         <h2>
           {m.title}

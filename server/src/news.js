@@ -444,7 +444,7 @@ function ingest(feed, articles, entries) {
       cur.time = Math.min(cur.time, a.time); // earliest report time
       continue;
     }
-    const { tags } = classify(headline, feed.kind);
+    const { tags, tone: headTone } = classify(headline, feed.kind);
     const { tone } = classify(`${headline}. ${a.summary || ''}`, feed.kind);
     feed.pool.set(k, {
       id: String(a.id || k),
@@ -456,6 +456,7 @@ function ingest(feed, articles, entries) {
       symbols: syms,
       tags,
       tone,
+      headTone, // tone from the headline alone: no stray summary words
     });
   }
   // Drop anything older than 24 h.

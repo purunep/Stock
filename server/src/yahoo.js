@@ -353,6 +353,24 @@ function fetchAnalyst(symbol) {
   });
 }
 
+/** The company's sector as Yahoo names it ("Technology", "Energy", ...), or null (ETFs, coins, no data). */
+export function getSector(symbol) {
+  return cached(`sector:${symbol}`, 24 * 3600_000, async () => {
+    try {
+      const fetchOnce = async (force) => {
+        const s = await getSession(force);
+        return fetch(`${BASE}/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=assetProfile&crumb=${encodeURIComponent(s.crumb)}`, { headers: { ...HEADERS, Cookie: s.cookie } });
+      };
+      let res = await fetchOnce(false);
+      if (res.status === 401 || res.status === 403) res = await fetchOnce(true);
+      if (!res.ok) return null;
+      return (await res.json())?.quoteSummary?.result?.[0]?.assetProfile?.sector || null;
+    } catch {
+      return null;
+    }
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Top movers: today's biggest gainers that are trading on unusually high volume.
 // ---------------------------------------------------------------------------

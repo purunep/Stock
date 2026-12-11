@@ -8,8 +8,13 @@ import { usePriceAlerts } from './priceAlerts.js';
 import TopMovers from './TopMovers.jsx';
 import NewsPanel, { CatalystLine, useNews } from './NewsPanel.jsx';
 import LiveNews from './LiveNews.jsx';
+import TsxPanel from './TsxPanel.jsx';
+import { useCollapse, useCollapseAll, CollapseButton } from './collapse.jsx';
+import PremarketPanel from './PremarketPanel.jsx';
 import PriceStrip from './PriceStrip.jsx';
 import JustIn from './JustIn.jsx';
+import MarketContext from './MarketContext.jsx';
+import BreakingNews from './BreakingNews.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { LivePrice, StreamBadge } from './LivePrice.jsx';
 import WatchlistPanel from './WatchlistPanel.jsx';
@@ -28,8 +33,10 @@ const RANGES = [
 ];
 const WATCHLIST = ['AMD','IBM', 'ANT', 'CBRS', 'INTC', 'OMH', 'CLRO', 'SPCX', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'GOOGL', 'FUSE', 'SKHY'  ,'FRVO' ,'BIYA' , 'MRAM', 'QNT', 'WCT', 'PLTR' , 'XNDU.TO', 'CNQ.TO' ,'VWAV'];
 const CRYPTO_PICKS = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'XRP-USD', 'DOGE-USD', 'ADA-USD', 'AVAX-USD', 'LINK-USD', 'BNB-USD', 'SHIB-USD', 'PEPE24478-USD', 'DOT-USD'];
+const TSX_PICKS = ['RY.TO', 'TD.TO', 'SHOP.TO', 'ENB.TO', 'CNQ.TO', 'BNS.TO', 'CP.TO', 'AC.TO'];
 const MARKETS = {
   stocks: { label: 'Stocks', brand: 'Live Stock Chart', defaultSymbol: 'AAPL', picks: WATCHLIST, seed: WATCHLIST.slice(0, 8) },
+  tsx: { label: 'TSX', brand: 'Live TSX Chart', defaultSymbol: 'RY.TO', picks: TSX_PICKS, seed: TSX_PICKS },
   crypto: { label: 'Crypto', brand: 'Live Crypto Chart', defaultSymbol: 'BTC-USD', picks: CRYPTO_PICKS, seed: CRYPTO_PICKS.slice(0, 8) },
 };
 const LAST_KEY = 'lastSymbol.v1';
@@ -51,8 +58,9 @@ const STATE_LABEL = {
 // The symbol in the URL decides the market (BTC-USD -> crypto); otherwise the last tab used.
 const initialMarket = () => {
   const s = new URLSearchParams(location.search).get('symbol');
-  if (s) return isCrypto(s) ? 'crypto' : 'stocks';
-  return localStorage.getItem('market.v1') === 'crypto' ? 'crypto' : 'stocks';
+  if (s) return isCrypto(s) ? 'crypto' : /\.TO$/i.test(s) ? 'tsx' : 'stocks';
+  const saved = localStorage.getItem('market.v1');
+  return saved === 'crypto' || saved === 'tsx' ? saved : 'stocks';
 };
 const initialSymbol = (market) => new URLSearchParams(location.search).get('symbol')?.toUpperCase() || readLast()[market] || MARKETS[market].defaultSymbol;
 
@@ -61,6 +69,7 @@ export default function App() {
   const [symbol, setSymbol] = useState(() => initialSymbol(initialMarket()));
   const M = MARKETS[market];
   const crypto = market === 'crypto';
+  const tsx = market === 'tsx';
 
   // Switch tabs: remember where each market was, and open the other one where it was left.
   const switchMarket = (next) => {
@@ -75,7 +84,8 @@ export default function App() {
   // Picking a coin from anywhere (a search hit, a news chip) belongs to the crypto tab, and a
   // stock to the stocks tab, so route by the symbol.
   const pick = (s) => {
-    const m = isCrypto(s) ? 'crypto' : 'stocks';
+    // A coin goes to Crypto. On the TSX tab only a non-Canadian ticker leaves it; elsewhere a .TO stays put.
+    const m = isCrypto(s) ? 'crypto' : market === 'tsx' ? (/\.TO$/i.test(s) ? 'tsx' : 'stocks') : market === 'crypto' ? 'stocks' : market;
     if (m !== market) {
       const last = readLast();
       last[market] = symbol;
@@ -104,6 +114,9 @@ export default function App() {
   // User's own watchlist (left panel), saved in the browser. First run starts from the quick picks.
   const watchlist = useWatchlist(M.seed, market);
   const analysis = useAnalysis(symbol, currency);
+  const [chartMin, toggleChart] = useCollapse('chart');
+  const [detailsMin, toggleDetails] = useCollapse('details');
+  const [allMin, toggleAll] = useCollapseAll();
   const [alertPrefs, setAlertPrefs] = useState(loadAlertPrefs);
   const setAlertPref = (patch) =>
     setAlertPrefs((p) => {
@@ -122,6 +135,7 @@ export default function App() {
   const [tab, setTab] = useState('signal');
   const openTab = (t) => {
     setTab(t);
+    if (detailsMin) toggleDetails(); // opening a tab from a link must show it
     // wait a frame so the chosen panel is visible before scrolling to the card
     requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
@@ -150,6 +164,14 @@ export default function App() {
 
   return (
     <div className="app">
+      {/* The newest headline overall, only while it is under 2 minutes old. */}
+      <ErrorBoundary name="The breaking headline" resetKey={market}>
+        <BreakingNews
+          symbols={[symbol, ...watchlist.list, ...M.picks].filter((s, i, a) => a.indexOf(s) === i).slice(0, 15)}
+          market={market}
+          onSelect={pick}
+        />
+      </ErrorBoundary>
       <header className="topbar">
         <div className="brand">{M.brand}</div>
         <nav className="tabs" role="tablist" aria-label="Market">
@@ -174,12 +196,18 @@ export default function App() {
           market={market}
           placeholder={crypto ? 'Search coin (e.g. BTC, Solana, Pepe)' : undefined}
         />
+        <button className="ghost" onClick={toggleAll} title="Minimize or expand every section at once">
+          {allMin ? 'Expand all' : 'Collapse all'}
+        </button>
         <button className="ghost" onClick={toggleTheme} aria-label="Toggle theme">
           {dark ? 'Light' : 'Dark'}
         </button>
       </header>
 
       <PriceStrip symbol={symbol} quote={quote} loading={loading} bus={bus} />
+      <ErrorBoundary name="Market context" resetKey={symbol}>
+        <MarketContext symbol={symbol} />
+      </ErrorBoundary>
       {/* The newest headline for this symbol, only while it is under 30 minutes old. */}
       <ErrorBoundary name="The headline" resetKey={symbol}>
         <JustIn symbol={symbol} news={news} onMore={() => openTab('news')} />
@@ -192,7 +220,8 @@ export default function App() {
         </ErrorBoundary>
       </div>
       <div className="layout-main">
-      <main className="card">
+      <main className={`card${chartMin ? ' is-collapsed' : ''}`}>
+        <CollapseButton collapsed={chartMin} onToggle={toggleChart} label="chart" />
         <section className="quote">
           <div className="quote-id">
             <h1>
@@ -276,7 +305,7 @@ export default function App() {
             priceAlerts={priceAlerts}
             fractional={crypto}
             unit={crypto ? displaySymbol(symbol) : 'shares'}
-            currencyLabel={currencySign(crypto ? currency : 'USD') || '$'}
+            currencyLabel={currencySign(crypto ? currency : tsx ? 'CAD' : 'USD') || '$'}
           />
         </ErrorBoundary>
 
@@ -327,7 +356,8 @@ export default function App() {
         )}
       </main>
 
-      <section className="card detail" ref={detailRef} aria-label="Details">
+      <section className={`card detail${detailsMin ? ' is-collapsed' : ''}`} ref={detailRef} aria-label="Details">
+        <CollapseButton collapsed={detailsMin} onToggle={toggleDetails} label="signal and news details" />
         <div className="detail-tabs" role="tablist" aria-label="Details">
           <button role="tab" id="tab-signal" aria-selected={tab === 'signal'} aria-controls="panel-signal" className={`dtab${tab === 'signal' ? ' is-on' : ''}`} onClick={() => setTab('signal')}>
             Signal breakdown
@@ -347,21 +377,34 @@ export default function App() {
       </div>
 
       <div className="layout-side">
+        {!tsx && !crypto && (
+          <ErrorBoundary name="The pre-market news panel" resetKey={market}>
+            <PremarketPanel symbols={[symbol, ...watchlist.list].filter((s, i, a) => a.indexOf(s) === i).slice(0, 15)} current={symbol} onSelect={pick} />
+          </ErrorBoundary>
+        )}
+        {tsx ? (
+          <ErrorBoundary name="The TSX panel" resetKey={market}>
+            <TsxPanel current={symbol} onSelect={pick} />
+          </ErrorBoundary>
+        ) : (
         <ErrorBoundary name="Top gainers" resetKey={market}>
           <TopMovers current={symbol} onSelect={setSymbol} market={market} currency={currency} watchlist={watchlist} />
         </ErrorBoundary>
-        <LiveNews
+        )}
+        {!tsx && <LiveNews
           symbols={[symbol, ...watchlist.list, ...M.picks].filter((s, i, a) => a.indexOf(s) === i).slice(0, 15)}
           current={symbol}
           onSelect={pick}
           market={market}
-        />
+        />}
       </div>
       </div>
 
       <footer className="foot">
         {crypto
           ? 'Data: Yahoo Finance and Finnhub; crypto trades 24/7 and prices can differ slightly between exchanges. Not investment advice.'
+          : tsx
+          ? 'Data: Yahoo Finance (TSX prices may be delayed about 15 minutes; shown in Canadian dollars). Not investment advice.'
           : 'Data: Yahoo Finance (may be delayed for some exchanges). Not investment advice.'}
       </footer>
     </div>

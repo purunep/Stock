@@ -95,6 +95,37 @@ export class LiveCandle {
   }
 }
 
+/**
+ * Smooth movement for the forming candle. Each frame the DRAWN candle moves a fraction of the way
+ * toward the REAL one (`b`), the way trading terminals animate the live bar. The real candle is
+ * never changed; this only decides what is painted.
+ *
+ * Rules that keep it honest and safe:
+ *   - a different bar object (new candle, new symbol, new snapshot) snaps, so a symbol switch never
+ *     swoops from the old price to the new one
+ *   - the drawn high/low only ever stretch toward the real ones and always contain open and close,
+ *     so the candle is always a valid candle
+ *   - it settles exactly on the real values (never stops 0.01 short)
+ * @returns { bar, settled } where `bar` is what to paint now
+ */
+export function easeBar(shown, b, { k = 0.35, snap = false } = {}) {
+  if (!b) return { bar: null, settled: true };
+  if (snap || !shown || shown.time !== b.time || shown._src !== b) {
+    return { bar: { ...b, _src: b }, settled: true };
+  }
+  const eps = Math.max(1e-9, Math.abs(b.close) * 1e-6);
+  const close = Math.abs(b.close - shown.close) <= eps ? b.close : shown.close + (b.close - shown.close) * k;
+  const open = b.open;
+  const hiGoal = b.high;
+  const loGoal = b.low;
+  let high = Math.abs(hiGoal - shown.high) <= eps ? hiGoal : shown.high + (hiGoal - shown.high) * k;
+  let low = Math.abs(loGoal - shown.low) <= eps ? loGoal : shown.low + (loGoal - shown.low) * k;
+  high = Math.max(high, open, close);
+  low = Math.min(low, open, close);
+  const settled = close === b.close && high === b.high && low === b.low;
+  return { bar: { time: b.time, open, high: settled ? b.high : high, low: settled ? b.low : low, close, volume: b.volume, _src: b }, settled };
+}
+
 // ---------------------------------------------------------------------------------------
 // A tiny event bus carrying the raw trade batches from the WebSocket to whoever draws them.
 // Trades never go through React state (that would re-render the whole page ~10x a second).

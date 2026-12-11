@@ -78,7 +78,9 @@ export function useSignalAlert(symbol, data, { on, hold }) {
 
   useEffect(() => {
     if (!on || !data || data.symbol !== symbol) return;
-    const ev = trackerRef.current.observe(symbol, { score: data.live?.score, at: data.generatedAt });
+    // Only a real Buy/Sell call (price trend AND analysts agree) can ring; a trend-only or mixed label counts as Hold.
+    const callScore = data.view ? (data.view.basis === 'agree' ? data.live?.score : 0) : data.live?.score;
+    const ev = trackerRef.current.observe(symbol, { score: callScore, at: data.generatedAt });
     if (!shouldAlert(ev, { hold })) return;
     const word = ev.to === 'buy' ? 'Buy' : ev.to === 'sell' ? 'Sell' : 'Hold';
     const text = `${symbol}: ${STANCE_LABEL[ev.from]} → ${STANCE_LABEL[ev.to]} (score ${ev.score > 0 ? '+' : ''}${ev.score})`;

@@ -22,7 +22,9 @@ export default function TradeBar({ analysis, livePrice, onDetails, alertOn, onTo
   if (error && !data) return <div className="tbar tbar-empty">Signal unavailable</div>;
   if (!data) return <div className="tbar tbar-empty">{loading ? 'Analysing…' : ' '}</div>;
 
-  const { plan, live, probability: p, alignment: a } = data;
+  const { plan, live, probability: p, alignment: a, view } = data;
+  const vKey = view?.key ?? live.verdictKey;
+  const vLabel = view?.label ?? live.verdict;
   // How far the live price has drifted from the price the signal was computed at.
   const drift = livePrice != null && plan?.reference ? ((livePrice - plan.reference) / plan.reference) * 100 : 0;
   const stale = Math.abs(drift) > 1;
@@ -33,7 +35,7 @@ export default function TradeBar({ analysis, livePrice, onDetails, alertOn, onTo
   const m = a?.market;
 
   return (
-    <section className={`tbar tbar-${live.verdictKey}`} aria-label="Trade signal">
+    <section className={`tbar tbar-${vKey}`} aria-label="Trade signal">
       {alert && (
         <div className={`tbar-banner tbar-banner-${alert.to}`} role="status" aria-live="polite">
           <strong>{alert.word} signal</strong>
@@ -50,10 +52,10 @@ export default function TradeBar({ analysis, livePrice, onDetails, alertOn, onTo
         </div>
       )}
       <div className="tbar-main">
-        <button className={`sig-verdict verdict-${live.verdictKey}`} onClick={onDetails} title="See the full signal breakdown">
-          <span aria-hidden="true" className="sig-arrow">{ARROW[live.verdictKey]}</span>
-          {live.verdict}
-          <span className="sig-score">{live.score > 0 ? '+' : ''}{live.score}</span>
+        <button className={`sig-verdict verdict-${vKey}`} onClick={onDetails} title={view?.reason ? `${view.reason} Click for the full breakdown.` : 'See the full signal breakdown'}>
+          <span aria-hidden="true" className="sig-arrow">{ARROW[vKey]}</span>
+          {vLabel}
+          {view?.analysts && <span className="sig-sub">Analysts: {view.analysts.label}</span>}
         </button>
         <EvidenceTag evidence={p.evidence} reason={p.reason} level={p.level} winRate={p.winRate} />
         <span className="tbar-alert">

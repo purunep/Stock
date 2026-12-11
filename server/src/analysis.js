@@ -12,6 +12,7 @@ import { buildSamples, hitRate } from './backtest.js';
 import { alignmentFor } from './alignment.js';
 import { getCatalyst } from './news.js';
 import { supportResistance } from './levels.js';
+import { verdictView } from './verdictView.js';
 
 /** Index of the most recent sign change of (a - b) within the last `lookback` bars, or -1. */
 function lastCross(a, b, lookback) {
@@ -491,6 +492,8 @@ export async function analyse(symbol, { currency = 'USD' } = {}) {
   const liveScore =
     intraday.available && intraday.score != null ? Math.round(score * 0.65 + intraday.score * 0.35) : score;
   const liveVerdict = verdictFor(liveScore);
+  // Price-only score (no analysts), used for the trend wording of the label.
+  const trendLive = intraday.available && intraday.score != null ? Math.round(technicalScore * 0.65 + intraday.score * 0.35) : technicalScore;
 
   // Price the trade levels are built from: the extended-hours price when the stock is trading
   // pre-market / after hours, otherwise the regular price. (The daily technicals above stay on
@@ -500,6 +503,8 @@ export async function analyse(symbol, { currency = 'USD' } = {}) {
 
   const daysToEarnings = analyst?.nextEarnings ? Math.ceil((analyst.nextEarnings * 1000 - Date.now()) / 86400_000) : null;
   const earningsSoon = daysToEarnings != null && daysToEarnings >= 0 && daysToEarnings <= 7;
+
+  const probability = newsAdjust({ ...probabilityOf(history, liveScore, score, intraday, earningsSoon, align), history }, catalyst, d1?.quote, intraday);
 
   return {
     symbol: daily.quote.symbol,
@@ -523,7 +528,8 @@ export async function analyse(symbol, { currency = 'USD' } = {}) {
       verdictKey: liveVerdict.key,
       intraday,
     },
-    probability: newsAdjust({ ...probabilityOf(history, liveScore, score, intraday, earningsSoon, align), history }, catalyst, d1?.quote, intraday),
+    probability,
+    view: verdictView(trendLive, analyst, probability.evidence?.verdict),
     catalyst,
     alignment: align,
     earnings: analyst?.nextEarnings ? { date: analyst.nextEarnings, daysAway: daysToEarnings, soon: earningsSoon } : null,
