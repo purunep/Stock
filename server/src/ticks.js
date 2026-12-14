@@ -64,7 +64,8 @@ export function decodeYahoo(b64) {
   }
   if (typeof f[1] !== 'string' || typeof f[2] !== 'number' || f[3] == null) return null;
   // Yahoo prices are 32-bit floats; trim the float noise (59453.9609375 -> 59453.96).
-  return { symbol: f[1], p: Number(f[2].toPrecision(7)), t: zigzag(f[3]) };
+  // Field 9 is the running total of the day's volume (it only rises during a session).
+  return { symbol: f[1], p: Number(f[2].toPrecision(7)), t: zigzag(f[3]), dayVol: f[9] != null ? zigzag(f[9]) : null };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -163,21 +164,33 @@ class Upstream {
 class YahooStream extends Upstream {
   constructor(onTick) {
     super('yahoo', onTick);
+    this.dayVol = new Map(); // symbol -> Yahoo's running day-volume total at the last update
   }
   url() {
     return 'wss://streamer.finance.yahoo.com/?version=2';
   }
+  // A new subscription (or a reconnect) starts a fresh baseline, so the first update doesn't count
+  // volume traded while nobody was listening.
   sendSub(s) {
+    this.dayVol.delete(s);
     this.send({ subscribe: [s] });
   }
   sendUnsub(s) {
+    this.dayVol.delete(s);
     this.send({ unsubscribe: [s] });
   }
   handle(text) {
     const m = JSON.parse(text);
     if (m.type !== 'pricing' || !m.message) return;
-    const d = decodeYahoo(m.message);
-    if (d && this.symbols.has(d.symbol)) this.onTick({ ...d, v: 0, src: 'yahoo' });
+    const { dayVol, ...d } = decodeYahoo(m.message) ?? {};
+    if (!d.symbol || !this.symbols.has(d.symbol)) return;
+    // Yahoo sends no trade sizes, but its running day total rises with every trade, so the change
+    // since the last update is the volume traded in between. Its per-minute sums match Yahoo's own
+    // minute bars. Crypto is left out: Yahoo's crypto volume units are not confirmed here.
+    const prev = this.dayVol.get(d.symbol);
+    if (dayVol != null) this.dayVol.set(d.symbol, dayVol);
+    const v = !CRYPTO.test(d.symbol) && prev != null && dayVol != null && dayVol >= prev ? dayVol - prev : 0;
+    this.onTick({ ...d, v, src: 'yahoo' });
   }
 }
 
