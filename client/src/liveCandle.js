@@ -54,9 +54,15 @@ export class LiveCandle {
     b.low = Math.min(p.low, b.low);
     // Keep the streamed close while trades are flowing; otherwise trust the poll.
     if (now - this.lastTradeAt > 15_000) b.close = p.close;
-    this.volBase = p.volume || 0;
-    this.volAdd = 0;
-    b.volume = this.volBase;
+    // The polled volume lags the stream, and Yahoo reports the still-forming minute as 0. Only take
+    // it when it is higher than what the trades have already added, so the counter doesn't drop
+    // back to 0 on every poll.
+    const polled = p.volume || 0;
+    if (polled > b.volume) {
+      this.volBase = polled;
+      this.volAdd = 0;
+    }
+    b.volume = this.volBase + this.volAdd;
   }
 
   /**
