@@ -185,8 +185,9 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
 
     const vol = chart.addSeries(HistogramSeries, {
       priceScaleId: 'vol',
-      priceFormat: { type: 'volume' },
-      lastValueVisible: false,
+      priceFormat: { type: 'custom', formatter: (v) => fmtVolume(v), minMove: 1 },
+      // Axis tag with the newest bar's volume (e.g. "32K"); follows the live candle.
+      lastValueVisible: true,
       priceLineVisible: false,
     });
     chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
@@ -195,7 +196,7 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     // OBV lives in its own pane under the price chart (pane index 1).
     const obv = chart.addSeries(
       LineSeries,
-      { lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: 'OBV', priceFormat: { type: 'volume' } },
+      { lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: 'OBV', priceFormat: { type: 'custom', formatter: (v) => fmtVolume(v), minMove: 1 } },
       1,
     );
     obvRef.current = obv;
@@ -578,7 +579,9 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
   // a fixed 2 decimals would draw SHIB's $0.00000352 as "0.00".
   const digits = priceDigits(quote?.price ?? 1);
   useEffect(() => {
-    const fmt = { priceFormat: { type: 'price', precision: digits, minMove: 10 ** -digits } };
+    // Same formatter the old chart-wide one used, but scoped to the price series and overlays so
+    // the volume and OBV tags can show compact numbers (32K) instead of prices.
+    const fmt = { priceFormat: { type: 'custom', formatter: (p) => fmtPrice(p), minMove: 10 ** -digits } };
     priceRef.current?.applyOptions(fmt);
     for (const s of Object.values(overlayRefs.current)) s?.applyOptions(fmt);
   }, [digits, chartType, dark]);
@@ -652,7 +655,6 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
   useEffect(() => {
     chartRef.current?.applyOptions({
       timeScale: { timeVisible: intraday, secondsVisible: false },
-      localization: { priceFormatter: (p) => fmtPrice(p) },
     });
   }, [intraday]);
 
