@@ -289,6 +289,14 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     shadeRef.current?.setRanges(extRanges, cssVar('--ext-shade'));
   }, [extRanges, chartType, dark]);
 
+  // The polled copy of the forming minute reports volume 0 (Yahoo fills it in late), so a full
+  // setData from the polled bars would wipe out the volume the live trades have already added.
+  // For the forming candle, keep whichever is larger.
+  const volumeWithLive = (b, off) => {
+    const lc = liveRef.current?.bar;
+    return lc && lc.time + off === b.time && lc.volume > (b.volume || 0) ? lc.volume : b.volume;
+  };
+
   // Push data: full setData on a new snapshot / series swap, incremental update() on ticks.
   useEffect(() => {
     const price = priceRef.current;
@@ -301,7 +309,7 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
     const toVol = (b) => {
       const up = b.close >= b.open;
       const spike = spikesRef.current.has(b.time - offset);
-      return { time: b.time, value: b.volume, color: spike ? (up ? c.spikeUp : c.spikeDown) : up ? c.volUp : c.volDown };
+      return { time: b.time, value: volumeWithLive(b, offset), color: spike ? (up ? c.spikeUp : c.spikeDown) : up ? c.volUp : c.volDown };
     };
 
     const seeded = seededRef.current;
@@ -454,7 +462,7 @@ export default function StockChart({ bars, warmup = [], resetSeq, quote, chartTy
       toChartBars(bars, offset).map((b) => {
         const up = b.close >= b.open;
         const spike = spikes.has(b.time - offset);
-        return { time: b.time, value: b.volume, color: spike ? (up ? c.spikeUp : c.spikeDown) : up ? c.volUp : c.volDown };
+        return { time: b.time, value: volumeWithLive(b, offset), color: spike ? (up ? c.spikeUp : c.spikeDown) : up ? c.volUp : c.volDown };
       }),
     );
     // Only when the spike set itself changes; per-tick updates are handled above.
