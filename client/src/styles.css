@@ -149,6 +149,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .brand { font-weight: 700; font-size: 16px; white-space: nowrap; }
 .ghost { background: transparent; border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; }
 .ghost:hover { background: var(--wash); }
+/* Theme toggle: icon-only, pushed to the right end of the top bar. */
+.theme-btn { margin-left: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; background: transparent; border: 1px solid var(--border); border-radius: 8px; color: var(--text-secondary); cursor: pointer; }
+.theme-btn:hover { background: var(--wash); color: var(--text-primary); }
+.theme-btn:focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
 
 /* Search */
 .search { position: relative; flex: 1; max-width: 520px; }
