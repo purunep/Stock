@@ -38,6 +38,7 @@ const SYMBOL_RE = /^[A-Za-z0-9.\-^=]{1,20}$/;
 export const isValidSymbol = (s) => typeof s === 'string' && SYMBOL_RE.test(s);
 
 import { isCoin, loadFx, convertChartToCad, convertBarsToCad, currentRate, rateAt } from './fx.js';
+import { pickWakingUp, sessionWindow, expectedShare, RULES as WAKING_RULES, WAKING_NOTE } from './wakingUp.js';
 
 // Tiny TTL cache so many clients / rapid range switches don't hammer Yahoo.
 const cache = new Map();
@@ -890,6 +891,89 @@ async function getExtendedSnapshot(mode, live) {
  *   pre-market / after hours -> gainers in that extended session, on real session volume
  * `forceMode` ('pre' | 'post' | 'regular') overrides the clock, for testing.
  */
+/**
+ * "Volume waking up": stocks with volume well ahead of their normal pace for this time of day while
+ * the price is only slightly up. Regular session only, 15 minutes after the open to 3:30 PM ET.
+ * Pool: the full screener filtered to +0.5%..+3% on real volume (needs a session); if Yahoo will not
+ * give one, the most-active list is used instead (big names only). Cached for 30 s.
+ */
+export async function getWakingUp(limit = 3) {
+  return cached('wakingup', 30_000, async () => {
+    const chart = await getChart('SPY', '1d');
+    const win = sessionWindow(chart.quote.session, Math.floor(Date.now() / 1000));
+    if (!win.ok) return { available: false, reason: win.reason, rules: WAKING_RULES, updatedAt: Date.now() };
+
+    let quotes, source;
+    try {
+      quotes = await wakingScreener(150);
+      source = 'yahoo-screener';
+    } catch {
+      quotes = await predefinedScreener('most_actives', 100);
+      source = 'most-actives';
+    }
+    const rows = quotes.map((q) => ({
+      symbol: q.symbol,
+      name: q.shortName || q.longName || q.symbol,
+      exchange: q.fullExchangeName || q.exchange,
+      price: q.regularMarketPrice,
+      changePct: q.regularMarketChangePercent,
+      volume: q.regularMarketVolume,
+      avgVolume: q.averageDailyVolume3Month || q.averageDailyVolume10Day,
+      marketCap: q.marketCap ?? null,
+    }));
+    const picked = pickWakingUp(rows, win.minutes, limit).map((r) => ({ ...r, smallCap: r.marketCap != null ? r.marketCap < MOVER_RULES.smallCap : null }));
+    return {
+      available: true,
+      movers: picked,
+      candidates: rows.length,
+      minutesIntoSession: Math.round(win.minutes),
+      expectedSharePct: Math.round(expectedShare(win.minutes) * 1000) / 10,
+      source,
+      rules: WAKING_RULES,
+      note: WAKING_NOTE,
+      updatedAt: Date.now(),
+    };
+  });
+}
+
+/** The full screener, asked for stocks only slightly up on real volume, most traded first. Needs a session. */
+async function wakingScreener(size = 150) {
+  const body = {
+    size,
+    offset: 0,
+    sortField: 'dayvolume',
+    sortType: 'DESC',
+    quoteType: 'EQUITY',
+    query: {
+      operator: 'AND',
+      operands: [
+        { operator: 'eq', operands: ['region', 'us'] },
+        { operator: 'or', operands: US_EXCHANGES.map((e) => ({ operator: 'eq', operands: ['exchange', e] })) },
+        { operator: 'gt', operands: ['percentchange', WAKING_RULES.minChangePct] },
+        { operator: 'lt', operands: ['percentchange', WAKING_RULES.maxChangePct] },
+        { operator: 'gte', operands: ['intradayprice', WAKING_RULES.minPrice] },
+        { operator: 'gt', operands: ['dayvolume', WAKING_RULES.minVolume] },
+      ],
+    },
+    userId: '',
+    userIdType: 'guid',
+  };
+  const fetchOnce = async (force) => {
+    const s = await getSession(force);
+    return fetch(`${BASE}/v1/finance/screener?crumb=${encodeURIComponent(s.crumb)}`, {
+      method: 'POST',
+      headers: { ...HEADERS, Cookie: s.cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  };
+  let res = await fetchOnce(false);
+  if (res.status === 401 || res.status === 403) res = await fetchOnce(true);
+  if (!res.ok) throw Object.assign(new Error(`Screener error (${res.status})`), { status: 502 });
+  const quotes = (await res.json())?.finance?.result?.[0]?.quotes || [];
+  if (!quotes.length) throw new Error('Screener returned nothing');
+  return quotes;
+}
+
 export async function getTopMovers(limit = 3, forceMode = null) {
   const sess = forceMode ? { mode: forceMode, live: true } : await moversSession().catch(() => ({ mode: 'regular', live: true }));
   if (sess.mode === 'pre' || sess.mode === 'post') {

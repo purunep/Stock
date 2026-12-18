@@ -13,7 +13,7 @@ try {
   /* no .env file */
 }
 
-import { getChart, getWarmup, search, getTopMovers, getQuotes, diagnose, isValidSymbol, RANGES } from './yahoo.js';
+import { getChart, getWarmup, search, getTopMovers, getWakingUp, getQuotes, diagnose, isValidSymbol, RANGES } from './yahoo.js';
 import { analyse } from './analysis.js';
 import { TickHub } from './ticks.js';
 import { loadFx } from './fx.js';
@@ -112,6 +112,19 @@ app.get('/api/chart/:symbol', async (req, res) => {
   if (!RANGES[range]) return res.status(400).json({ error: 'Invalid range' });
   try {
     res.json(await getChart(symbol.toUpperCase(), range, { currency: curOf(req) }));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
+// Stocks whose volume is waking up while the price has only just started to rise (see wakingUp.js).
+// Facts only: it is not a prediction, and the response carries the note that says so.
+app.get('/api/waking-up', async (_req, res) => {
+  try {
+    const data = await getWakingUp(3);
+    if (!data.available) return res.json(data);
+    const movers = await Promise.all((data.movers || []).map(async (m) => ({ ...m, catalyst: await getCatalyst(m.symbol, m.name) })));
+    res.json({ ...data, movers });
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }

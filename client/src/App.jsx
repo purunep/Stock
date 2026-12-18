@@ -16,6 +16,7 @@ import JustIn from './JustIn.jsx';
 import MarketContext from './MarketContext.jsx';
 import BreakingNews from './BreakingNews.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
+import WakingUp from './WakingUp.jsx';
 import { LivePrice, StreamBadge } from './LivePrice.jsx';
 import WatchlistPanel from './WatchlistPanel.jsx';
 import { useWatchlist } from './useWatchlist.js';
@@ -400,6 +401,11 @@ export default function App() {
         <ErrorBoundary name="Top gainers" resetKey={market}>
           <TopMovers current={symbol} onSelect={setSymbol} market={market} currency={currency} watchlist={watchlist} />
         </ErrorBoundary>
+        )}
+        {!tsx && !crypto && (
+          <ErrorBoundary name="Volume waking up" resetKey={market}>
+            <WakingUp current={symbol} onSelect={setSymbol} />
+          </ErrorBoundary>
         )}
         {!tsx && <LiveNews
           symbols={[symbol, ...watchlist.list, ...M.picks].filter((s, i, a) => a.indexOf(s) === i).slice(0, 15)}
