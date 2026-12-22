@@ -91,6 +91,16 @@ eq('missing numbers never crash or pass', pickWakingUp([{ symbol: 'ZZZ' }, null,
   eq('400k shares is more unusual at 10:00 than at 11:30', early > later, true);
   eq('...and at 11:30 it falls under the 2x line (pace ~1.03)', pickWakingUp([q('AAA', { volume: 400_000 })], 120), []);
 }
+// the stocks Top gainers shows are skipped, so the two lists show different stocks
+{
+  const list = [q('AAA', { volume: 900_000 }), q('BBB', { volume: 800_000 }), q('CCC', { volume: 700_000 }), q('DDD', { volume: 600_000 }), q('EEE', { volume: 500_000 })];
+  eq('without an exclusion list: the top three', pickWakingUp(list, 30).map((r) => r.symbol), ['AAA', 'BBB', 'CCC']);
+  eq('the stocks Top gainers shows are skipped, the next ones fill in', pickWakingUp(list, 30, 3, ['AAA', 'BBB']).map((r) => r.symbol), ['CCC', 'DDD', 'EEE']);
+  eq('skipping is case-insensitive', pickWakingUp(list, 30, 3, ['aaa']).map((r) => r.symbol), ['BBB', 'CCC', 'DDD']);
+  eq('skipping all of them leaves the list empty', pickWakingUp(list, 30, 3, ['AAA', 'BBB', 'CCC', 'DDD', 'EEE']), []);
+  eq('an excluded symbol that is not in the list changes nothing', pickWakingUp(list, 30, 3, ['ZZZ']).map((r) => r.symbol), ['AAA', 'BBB', 'CCC']);
+  eq('the two lists never share a stock', (() => { const top = ['AAA', 'BBB', 'CCC']; return pickWakingUp(list, 30, 3, top).filter((r) => top.includes(r.symbol)).length; })(), 0);
+}
 eq('rules are exposed for the screen to show', [RULES.minPace, RULES.minChangePct, RULES.maxChangePct], [2, 10, undefined]);
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

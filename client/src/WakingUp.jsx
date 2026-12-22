@@ -55,7 +55,7 @@ export default function WakingUp({ current, onSelect }) {
       {data && !data.available && <p className="movers-empty">{data.reason}</p>}
       {data?.available && data.movers.length === 0 && (
         <p className="movers-empty">
-          No stock is up more than 10% and trading well ahead of its normal volume right now. The list is empty on purpose: it only shows real cases.
+          No other stock is up more than 10% and trading well ahead of its normal volume right now{data.leftOut?.length ? ` (the stocks in Top gainers are not repeated here)` : ''}. The list is empty on purpose: it only shows real cases.
         </p>
       )}
 
@@ -97,7 +97,7 @@ export default function WakingUp({ current, onSelect }) {
 
       {data?.available && <p className="movers-risknote" role="note">{data.note}</p>}
       <p className="movers-note">
-        Only stocks up more than 10% since yesterday's close. Early in the session, normal volume is small, so a stock can show a big multiple from a small trade. Funds are left out, and stocks under $1 or under 300k shares a normal day are too.
+        Only stocks up more than 10% since yesterday's close, and never the same ones as Top gainers. Early in the session, normal volume is small, so a stock can show a big multiple from a small trade. Funds are left out, and stocks under $1 or under 300k shares a normal day are too.
       </p>
     </aside>
   );

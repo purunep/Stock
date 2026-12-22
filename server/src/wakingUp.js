@@ -70,12 +70,15 @@ export function sessionWindow(session, nowSec) {
  * Pick the stocks that are up more than minChangePct and whose volume is ahead of pace.
  * @param quotes   [{ symbol, name, exchange, price, changePct, volume, avgVolume, marketCap }]
  * @param minutes  minutes since the open
+ * @param exclude  symbols to leave out: the ones Top gainers already shows, so the two lists differ
  * @returns up to `limit` rows, most ahead of pace first, each with `pace`
  */
-export function pickWakingUp(quotes, minutes, limit = 3) {
+export function pickWakingUp(quotes, minutes, limit = 3, exclude = []) {
+  const skip = new Set(exclude.map((s) => String(s).toUpperCase()));
   const out = [];
   for (const q of quotes) {
     if (!q?.symbol || !/^[A-Z.]{1,6}$/.test(q.symbol)) continue;
+    if (skip.has(q.symbol.toUpperCase())) continue;
     if (!(q.price >= RULES.minPrice)) continue;
     if (!(q.changePct > RULES.minChangePct)) continue;
     if (!(q.volume >= RULES.minVolume)) continue;

@@ -921,11 +921,15 @@ export async function getWakingUp(limit = 3) {
       avgVolume: q.averageDailyVolume3Month || q.averageDailyVolume10Day,
       marketCap: q.marketCap ?? null,
     }));
-    const picked = pickWakingUp(rows, win.minutes, limit).map((r) => ({ ...r, smallCap: r.marketCap != null ? r.marketCap < MOVER_RULES.smallCap : null }));
+    // Top gainers already shows the biggest risers. This list is meant to show OTHER stocks, so the ones
+    // Top gainers is showing are left out. If that list cannot be read, nothing is left out.
+    const inTopGainers = await getRegularMovers(3).then((d) => (d.movers || []).map((m) => m.symbol)).catch(() => []);
+    const picked = pickWakingUp(rows, win.minutes, limit, inTopGainers).map((r) => ({ ...r, smallCap: r.marketCap != null ? r.marketCap < MOVER_RULES.smallCap : null }));
     return {
       available: true,
       movers: picked,
       candidates: rows.length,
+      leftOut: inTopGainers, // the Top gainers stocks skipped here
       minutesIntoSession: Math.round(win.minutes),
       expectedSharePct: Math.round(expectedShare(win.minutes) * 1000) / 10,
       source,
