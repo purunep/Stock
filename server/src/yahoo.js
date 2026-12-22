@@ -893,8 +893,8 @@ async function getExtendedSnapshot(mode, live) {
  */
 /**
  * "Volume waking up": stocks with volume well ahead of their normal pace for this time of day while
- * the price is only slightly up. Regular session only, 15 minutes after the open to 3:30 PM ET.
- * Pool: the full screener filtered to +0.5%..+3% on real volume (needs a session); if Yahoo will not
+ * the price is up more than 10%. Regular session only, 15 minutes after the open to 3:30 PM ET.
+ * Pool: the full screener filtered to more than +10% on real volume (needs a session); if Yahoo will not
  * give one, the most-active list is used instead (big names only). Cached for 30 s.
  */
 export async function getWakingUp(limit = 3) {
@@ -936,7 +936,7 @@ export async function getWakingUp(limit = 3) {
   });
 }
 
-/** The full screener, asked for stocks only slightly up on real volume, most traded first. Needs a session. */
+/** The full screener, asked for stocks up more than 10% on real volume, most traded first. Needs a session. */
 async function wakingScreener(size = 150) {
   const body = {
     size,
@@ -950,7 +950,6 @@ async function wakingScreener(size = 150) {
         { operator: 'eq', operands: ['region', 'us'] },
         { operator: 'or', operands: US_EXCHANGES.map((e) => ({ operator: 'eq', operands: ['exchange', e] })) },
         { operator: 'gt', operands: ['percentchange', WAKING_RULES.minChangePct] },
-        { operator: 'lt', operands: ['percentchange', WAKING_RULES.maxChangePct] },
         { operator: 'gte', operands: ['intradayprice', WAKING_RULES.minPrice] },
         { operator: 'gt', operands: ['dayvolume', WAKING_RULES.minVolume] },
       ],

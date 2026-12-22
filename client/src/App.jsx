@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import SearchBox from './SearchBox.jsx';
 import StockChart from './StockChart.jsx';
 import Recommendation from './Recommendation.jsx';
 import TradeBar from './TradeBar.jsx';
@@ -191,11 +190,6 @@ export default function App() {
             </button>
           </div>
         )}
-        <SearchBox
-          onSelect={pick}
-          market={market}
-          placeholder={crypto ? 'Search coin (e.g. BTC, Solana, Pepe)' : undefined}
-        />
         <button
           className="theme-btn"
           onClick={toggleTheme}

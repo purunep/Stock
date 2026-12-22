@@ -4,8 +4,8 @@ import { fmtPrice, fmtPct, fmtVolume, displaySymbol } from './format.js';
 const REFRESH_MS = 30_000;
 
 /**
- * "Volume waking up": up to three stocks trading well ahead of their normal volume for this time of
- * day, while the price has only just started to move. Facts only: the pace multiple, the change,
+ * "Volume waking up": up to three stocks up more than 10% that are also trading well ahead of their
+ * normal volume for this time of day. Facts only: the pace multiple, the change,
  * the volume so far against the normal day, and the catalyst. The note says plainly that it is not
  * a prediction, because the tests found no early rule that picks the winners.
  */
@@ -41,7 +41,7 @@ export default function WakingUp({ current, onSelect }) {
       <div className="movers-head">
         <h2>
           Volume waking up
-          <span className="session-tag session-regular">Early</span>
+          <span className="session-tag session-regular">Up 10%+</span>
         </h2>
         <div className="movers-sub">
           {data?.available
@@ -55,7 +55,7 @@ export default function WakingUp({ current, onSelect }) {
       {data && !data.available && <p className="movers-empty">{data.reason}</p>}
       {data?.available && data.movers.length === 0 && (
         <p className="movers-empty">
-          No stock is trading well ahead of its normal volume with a small move right now. The list is empty on purpose: it only shows real cases.
+          No stock is up more than 10% and trading well ahead of its normal volume right now. The list is empty on purpose: it only shows real cases.
         </p>
       )}
 
@@ -97,7 +97,7 @@ export default function WakingUp({ current, onSelect }) {
 
       {data?.available && <p className="movers-risknote" role="note">{data.note}</p>}
       <p className="movers-note">
-        Early in the session, normal volume is small, so a stock can show a big multiple from a small trade. Funds are left out, and stocks under $1 or under 300k shares a normal day are too.
+        Only stocks up more than 10% since yesterday's close. Early in the session, normal volume is small, so a stock can show a big multiple from a small trade. Funds are left out, and stocks under $1 or under 300k shares a normal day are too.
       </p>
     </aside>
   );

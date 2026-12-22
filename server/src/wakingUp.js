@@ -1,5 +1,5 @@
-// "Volume waking up": stocks trading well ahead of their NORMAL volume pace for this time of day
-// while the price has only just started to rise, so the move has not run yet.
+// "Volume waking up": stocks up more than 10% today that are also trading well ahead of their
+// NORMAL volume pace for this time of day.
 //
 // What this is NOT: a prediction. Three backtests (scripts/eval-early-*.mjs, ~90 stocks) found no
 // early volume rule that picked stocks that then beat the others, and the same surge with the price
@@ -17,8 +17,7 @@ export const isFundName = (name) => FUND_NAME.test(String(name || ''));
 
 export const RULES = {
   minPace: 2, // volume so far at least this many times its normal pace
-  minChangePct: 0.5, // up at least this much since yesterday's close...
-  maxChangePct: 3, // ...but not yet a top gainer
+  minChangePct: 10, // up MORE than this since yesterday's close (no upper limit)
   minVolume: 200_000, // shares so far
   minAvgVolume: 300_000, // normal daily volume: below this a small burst reads as a huge multiple
   minPrice: 1,
@@ -68,7 +67,7 @@ export function sessionWindow(session, nowSec) {
 }
 
 /**
- * Pick the stocks whose volume is ahead of pace while the price has barely moved.
+ * Pick the stocks that are up more than minChangePct and whose volume is ahead of pace.
  * @param quotes   [{ symbol, name, exchange, price, changePct, volume, avgVolume, marketCap }]
  * @param minutes  minutes since the open
  * @returns up to `limit` rows, most ahead of pace first, each with `pace`
@@ -78,7 +77,7 @@ export function pickWakingUp(quotes, minutes, limit = 3) {
   for (const q of quotes) {
     if (!q?.symbol || !/^[A-Z.]{1,6}$/.test(q.symbol)) continue;
     if (!(q.price >= RULES.minPrice)) continue;
-    if (!(q.changePct >= RULES.minChangePct && q.changePct < RULES.maxChangePct)) continue;
+    if (!(q.changePct > RULES.minChangePct)) continue;
     if (!(q.volume >= RULES.minVolume)) continue;
     if (!(q.avgVolume >= RULES.minAvgVolume)) continue;
     if (isFundName(q.name)) continue;
@@ -92,4 +91,4 @@ export function pickWakingUp(quotes, minutes, limit = 3) {
 }
 
 export const WAKING_NOTE =
-  'Heavy early volume means a bigger move is more likely, not that the price will rise. In our tests of about 90 stocks, the same volume surge with the price falling did as well as with it rising, and no early rule picked stocks that then beat the others. Use this list to look closer, not to buy.';
+  'These stocks have already risen more than 10%. In a 10-year test of 3,865 big-gainer days, about 1 in 5 fell another 10% or more within a week, and heavy volume did not pick the winners. The same volume surge with the price falling did as well as with it rising. Use this list to look closer, not to buy.';

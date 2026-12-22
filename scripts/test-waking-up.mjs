@@ -52,12 +52,15 @@ eq('missing session data', [sessionWindow(null, START).ok, sessionWindow({}, STA
 eq('every refusal explains itself', [sessionWindow(S, START - 60), sessionWindow(S, START + 60), sessionWindow(S, START + FULL + 5)].every((r) => typeof r.reason === 'string' && r.reason.length > 10), true);
 
 // --- picking ---
-const q = (symbol, over = {}) => ({ symbol, name: symbol + ' Inc', price: 20, changePct: 1.5, volume: 600_000, avgVolume: 1_000_000, marketCap: 2e9, ...over });
+const q = (symbol, over = {}) => ({ symbol, name: symbol + ' Inc', price: 20, changePct: 12, volume: 600_000, avgVolume: 1_000_000, marketCap: 2e9, ...over });
 // at 30 minutes a 1M-volume stock normally has 152,000 by now: 600,000 is a pace of about 3.9
-eq('a stock ahead of pace, small gain: picked', pickWakingUp([q('AAA')], 30).map((r) => r.symbol), ['AAA']);
+eq('a stock up 12% and ahead of pace: picked', pickWakingUp([q('AAA')], 30).map((r) => r.symbol), ['AAA']);
 near('pace is attached', pickWakingUp([q('AAA')], 30)[0].pace, 600_000 / 152_000, 1e-9);
-eq('already a top gainer (up 3% or more): left out', pickWakingUp([q('AAA', { changePct: 3 }), q('BBB', { changePct: 8 })], 30), []);
-eq('barely moved (under 0.5%): left out', pickWakingUp([q('AAA', { changePct: 0.2 })], 30), []);
+eq('up 10% exactly is NOT more than 10%: left out', pickWakingUp([q('AAA', { changePct: 10 })], 30), []);
+eq('up 10.01% is more than 10%: picked', pickWakingUp([q('AAA', { changePct: 10.01 })], 30).length, 1);
+eq('up under 10% (3%, 8%, 9.9%): left out', pickWakingUp([q('AAA', { changePct: 3 }), q('BBB', { changePct: 8 }), q('CCC', { changePct: 9.9 })], 30), []);
+eq('no upper limit: a stock up 180% is picked', pickWakingUp([q('AAA', { changePct: 180 })], 30).length, 1);
+eq('barely moved (0.2%): left out', pickWakingUp([q('AAA', { changePct: 0.2 })], 30), []);
 eq('falling: left out', pickWakingUp([q('AAA', { changePct: -1.5 })], 30), []);
 eq('normal volume pace: left out', pickWakingUp([q('AAA', { volume: 170_000 })], 30), []);
 eq('under the pace line (pace 1.9): left out', pickWakingUp([q('AAA', { volume: 280_000 })], 30), []);
@@ -88,7 +91,7 @@ eq('missing numbers never crash or pass', pickWakingUp([{ symbol: 'ZZZ' }, null,
   eq('400k shares is more unusual at 10:00 than at 11:30', early > later, true);
   eq('...and at 11:30 it falls under the 2x line (pace ~1.03)', pickWakingUp([q('AAA', { volume: 400_000 })], 120), []);
 }
-eq('rules are exposed for the screen to show', [RULES.minPace, RULES.maxChangePct], [2, 3]);
+eq('rules are exposed for the screen to show', [RULES.minPace, RULES.minChangePct, RULES.maxChangePct], [2, 10, undefined]);
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);
